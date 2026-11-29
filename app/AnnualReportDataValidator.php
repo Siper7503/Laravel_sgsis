@@ -104,6 +104,7 @@ final class AnnualReportDataValidator
             ? [
                 'identification', 'localisation', 'informations_generales', 'partenariats',
                 'organisation_etablissement', 'effectifs_eleves', 'personnel_enseignant',
+                'effectifs_edi',
                 'personnel_direction', 'personnel_administration', 'personnels_appui_soutien',
                 'preparation_rentree', 'deroulement_rentree', 'organes_gestion',
                 'organisation_pedagogique', 'difficultes_solutions',
@@ -180,6 +181,14 @@ final class AnnualReportDataValidator
                 'data.effectifs_eleves.niveaux.*.salles_classe' => ['sometimes', 'integer', 'min:0'],
                 'data.effectifs_eleves.infrastructures' => ['sometimes', 'array:batiments'],
                 'data.effectifs_eleves.infrastructures.batiments' => ['sometimes', 'integer', 'min:0'],
+                'data.effectifs_edi' => ['sometimes', 'array:niveaux'],
+                'data.effectifs_edi.niveaux' => ['sometimes', 'array'],
+                'data.effectifs_edi.niveaux.*' => ['sometimes', 'array:niveau,filles,garcons'],
+                'data.effectifs_edi.niveaux.*.niveau' => [
+                    'sometimes', 'string', Rule::in(self::PRIMARY_LEVELS), 'distinct',
+                ],
+                'data.effectifs_edi.niveaux.*.filles' => ['sometimes', 'integer', 'min:0'],
+                'data.effectifs_edi.niveaux.*.garcons' => ['sometimes', 'integer', 'min:0'],
                 'data.personnel_enseignant' => ['sometimes', 'array:effectif_total,par_niveau'],
                 'data.personnel_enseignant.effectif_total' => ['sometimes', 'array:enseignantes,enseignants'],
                 'data.personnel_enseignant.effectif_total.enseignantes' => ['sometimes', 'integer', 'min:0'],

@@ -276,6 +276,36 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonValidationErrors('data.informations_generales');
     }
 
+    public function test_primary_draft_accepts_edi_counts_by_grade(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::DirecteurEcole,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'primaire']);
+        $agent->etablissements()->attach($etablissement);
+        $data = $this->primaryReportData();
+        $data['effectifs_edi'] = [
+            'niveaux' => [[
+                'niveau' => 'CP1',
+                'filles' => 3,
+                'garcons' => 2,
+            ], [
+                'niveau' => 'CM2',
+                'filles' => 1,
+                'garcons' => 4,
+            ]],
+        ];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $data,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.effectifs_edi.niveaux.1.garcons', 4);
+    }
+
     public function test_primary_draft_rejects_secondary_only_sections(): void
     {
         $agent = User::factory()->create([
@@ -285,7 +315,7 @@ class AnnualReportWorkflowTest extends TestCase
         $etablissement = Etablissement::factory()->create(['type' => 'primaire']);
         $agent->etablissements()->attach($etablissement);
         $data = $this->primaryReportData();
-        $data['effectifs_edi'] = [];
+        $data['resultats_concours'] = [];
 
         $this->actingAs($agent)
             ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
@@ -1466,6 +1496,7 @@ class AnnualReportWorkflowTest extends TestCase
             ]],
             'infrastructures' => ['batiments' => 3],
         ];
+        $data['effectifs_edi'] = ['niveaux' => []];
         $data['personnel_enseignant'] = [
             'effectif_total' => ['enseignantes' => 4, 'enseignants' => 3],
             'par_niveau' => [[
