@@ -6,9 +6,11 @@ Application Laravel de gestion et de suivi des infrastructures scolaires, avec u
 
 Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suivent un workflow de soumission et de validation. Les règles de saisie varient selon le type de structure scolaire.
 
-Les établissements portent un statut public ou privé, défini par l’administration. Les fiches historiques peuvent rester sans statut jusqu’à leur mise à jour. La rubrique financière du rapport primaire est disponible uniquement pour un établissement public et compare l’exercice précédent aux prévisions de l’exercice en cours.
+Les établissements portent un statut public ou privé, défini par l’administration. Les fiches historiques peuvent rester sans statut jusqu’à leur mise à jour. La rubrique financière du rapport annuel est disponible uniquement pour un établissement public (primaire ou secondaire) et compare l’exercice précédent aux prévisions de l’exercice en cours.
 
 Les brouillons primaires valident aussi les partenariats (type, partenaire, domaines d’action, date, responsable et contact) ainsi que l’organisation propre de l’école (devise, charte, règlement intérieur spécifique et projet d’établissement).
+
+Les rubriques d’identification et de localisation acceptent les références d’ouverture, les coordonnées géographiques administratives et les contacts de l’établissement et de sa direction. Le statut public ou privé provient uniquement de la fiche d’établissement ; il n’est pas modifiable dans le rapport annuel.
 
 ### Rubrique VIII — Préparation et déroulement de la rentrée
 

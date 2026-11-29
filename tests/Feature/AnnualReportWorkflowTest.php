@@ -216,6 +216,26 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonPath('data.data.organes_gestion.instances.1.existe', false);
     }
 
+    public function test_primary_draft_rejects_status_inside_report_identification(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::DirecteurEcole,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'primaire', 'statut' => 'public']);
+        $agent->etablissements()->attach($etablissement);
+        $data = $this->primaryReportData();
+        $data['informations_generales'] = ['statut' => 'prive'];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $data,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.informations_generales');
+    }
+
     public function test_primary_draft_rejects_secondary_only_sections(): void
     {
         $agent = User::factory()->create([
@@ -375,6 +395,26 @@ class AnnualReportWorkflowTest extends TestCase
         $etablissement = Etablissement::factory()->create(['type' => 'primaire', 'statut' => 'prive']);
         $agent->etablissements()->attach($etablissement);
         $data = $this->primaryReportData();
+        $data['situation_financiere'] = [];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $data,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+    }
+
+    public function test_secondary_private_report_rejects_financial_section(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire', 'statut' => 'prive']);
+        $agent->etablissements()->attach($etablissement);
+        $data = $this->completeReportData();
         $data['situation_financiere'] = [];
 
         $this->actingAs($agent)

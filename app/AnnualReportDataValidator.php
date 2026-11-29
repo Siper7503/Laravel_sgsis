@@ -114,8 +114,14 @@ final class AnnualReportDataValidator
             $keys[] = 'resultats_examens';
         }
 
-        if ($etablissementType === EtablissementType::Primaire && $etablissementStatus === 'public') {
-            $keys[] = 'situation_financiere';
+        if ($etablissementType !== null) {
+            if ($etablissementStatus === 'public') {
+                if (! in_array('situation_financiere', $keys, true)) {
+                    $keys[] = 'situation_financiere';
+                }
+            } else {
+                $keys = array_values(array_diff($keys, ['situation_financiere']));
+            }
         }
 
         return $keys;
@@ -131,6 +137,35 @@ final class AnnualReportDataValidator
     ): array {
         if ($etablissementType === EtablissementType::Primaire) {
             $rules = [
+                'data.identification' => ['sometimes', 'array:administrative_code,opening_act_reference'],
+                'data.identification.administrative_code' => ['sometimes', 'string', 'max:50'],
+                'data.identification.opening_act_reference' => ['sometimes', 'nullable', 'string', 'max:500'],
+                'data.localisation' => [
+                    'sometimes', 'array:region,province,commune,arrondissement,secteur,village,distance_to_authority_km,postal_box,street,telephone,email,website,head_of_establishment,head_whatsapp,founder_name,founder_whatsapp',
+                ],
+                'data.localisation.region' => ['sometimes', 'nullable', 'string', 'max:150'],
+                'data.localisation.province' => ['sometimes', 'nullable', 'string', 'max:150'],
+                'data.localisation.commune' => ['sometimes', 'nullable', 'string', 'max:150'],
+                'data.localisation.arrondissement' => ['sometimes', 'nullable', 'string', 'max:150'],
+                'data.localisation.secteur' => ['sometimes', 'nullable', 'string', 'max:150'],
+                'data.localisation.village' => ['sometimes', 'nullable', 'string', 'max:150'],
+                'data.localisation.distance_to_authority_km' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'data.localisation.postal_box' => ['sometimes', 'nullable', 'string', 'max:50'],
+                'data.localisation.street' => ['sometimes', 'nullable', 'string', 'max:200'],
+                'data.localisation.telephone' => ['sometimes', 'nullable', 'string', 'max:30'],
+                'data.localisation.email' => ['sometimes', 'nullable', 'email', 'max:255'],
+                'data.localisation.website' => ['sometimes', 'nullable', 'url', 'max:255'],
+                'data.localisation.head_of_establishment' => ['sometimes', 'nullable', 'string', 'max:200'],
+                'data.localisation.head_whatsapp' => ['sometimes', 'nullable', 'string', 'max:30'],
+                'data.localisation.founder_name' => ['sometimes', 'nullable', 'string', 'max:200'],
+                'data.localisation.founder_whatsapp' => ['sometimes', 'nullable', 'string', 'max:30'],
+                'data.informations_generales' => ['sometimes', 'array:polyvalent,conventionne,types_enseignement'],
+                'data.informations_generales.polyvalent' => ['sometimes', 'boolean'],
+                'data.informations_generales.conventionne' => ['sometimes', 'boolean'],
+                'data.informations_generales.types_enseignement' => ['sometimes', 'array'],
+                'data.informations_generales.types_enseignement.*' => [
+                    'sometimes', Rule::in(['laic', 'franco_arabe', 'catholique', 'protestant', 'islamique']), 'distinct',
+                ],
                 'data.effectifs_eleves' => ['sometimes', 'array:niveaux,infrastructures'],
                 'data.effectifs_eleves.niveaux' => ['sometimes', 'array'],
                 'data.effectifs_eleves.niveaux.*' => [
@@ -542,6 +577,10 @@ final class AnnualReportDataValidator
         $rules['data.eleves_metiers.metiers.*.metier'] = ['sometimes', 'string', 'max:150'];
         $rules['data.eleves_metiers.metiers.*.filles'] = ['sometimes', 'integer', 'min:0'];
         $rules['data.eleves_metiers.metiers.*.garcons'] = ['sometimes', 'integer', 'min:0'];
+
+        if ($etablissementStatus === 'public') {
+            $rules += self::financialRules();
+        }
 
         if ($reportType !== AnnualReportType::Sortie) {
             return $rules;
