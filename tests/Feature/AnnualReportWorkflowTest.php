@@ -306,6 +306,32 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonPath('data.data.effectifs_edi.niveaux.1.garcons', 4);
     }
 
+    public function test_primary_draft_rejects_edi_counts_above_total_enrollment(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::DirecteurEcole,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'primaire']);
+        $agent->etablissements()->attach($etablissement);
+        $data = $this->primaryReportData();
+        $data['effectifs_edi'] = [
+            'niveaux' => [[
+                'niveau' => 'CP1',
+                'filles' => 32,
+                'garcons' => 0,
+            ]],
+        ];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $data,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.effectifs_edi.niveaux.0.filles');
+    }
+
     public function test_primary_draft_rejects_secondary_only_sections(): void
     {
         $agent = User::factory()->create([

@@ -3,6 +3,7 @@
 namespace App;
 
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 final class AnnualReportDataValidator
 {
@@ -632,6 +633,47 @@ final class AnnualReportDataValidator
         ?string $etablissementStatus = null,
     ): array {
         return array_values(array_diff(self::keysForType($reportType, $etablissementType, $etablissementStatus), array_keys($data)));
+    }
+
+    /**
+     * Rejects EDI counts that exceed the matching total enrollment when both are present.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function validatePrimaryEdiCounts(array $data, Validator $validator): void
+    {
+        if ($validator->errors()->hasAny([
+            'data.effectifs_eleves.niveaux',
+            'data.effectifs_edi.niveaux',
+        ])) {
+            return;
+        }
+
+        $enrollmentByLevel = [];
+        foreach ($data['effectifs_eleves']['niveaux'] ?? [] as $level) {
+            if (is_array($level) && isset($level['niveau'])) {
+                $enrollmentByLevel[$level['niveau']] = $level;
+            }
+        }
+
+        foreach ($data['effectifs_edi']['niveaux'] ?? [] as $index => $ediLevel) {
+            if (! is_array($ediLevel) || ! isset($enrollmentByLevel[$ediLevel['niveau'] ?? ''])) {
+                continue;
+            }
+
+            foreach (['filles', 'garcons'] as $gender) {
+                if (
+                    array_key_exists($gender, $ediLevel)
+                    && array_key_exists($gender, $enrollmentByLevel[$ediLevel['niveau']])
+                    && $ediLevel[$gender] > $enrollmentByLevel[$ediLevel['niveau']][$gender]
+                ) {
+                    $validator->errors()->add(
+                        "data.effectifs_edi.niveaux.$index.$gender",
+                        'L’effectif EDI ne peut pas dépasser l’effectif total du même niveau.',
+                    );
+                }
+            }
+        }
     }
 
     /**

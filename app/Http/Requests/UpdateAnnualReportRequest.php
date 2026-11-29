@@ -2,12 +2,16 @@
 
 namespace App\Http\Requests;
 
+use App\AnnualReportDataValidator;
 use App\AnnualReportSections;
 use App\AnnualReportType;
+use App\EtablissementType;
 use App\Models\AnnualReport;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Validator;
 
 class UpdateAnnualReportRequest extends FormRequest
 {
@@ -48,5 +52,24 @@ class UpdateAnnualReportRequest extends FormRequest
         }
 
         return array_merge($rules, AnnualReportSections::draftValidationRules($reportType, $etablissementType, $etablissementStatus));
+    }
+
+    /**
+     * @return array<int, Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $annualReport = $this->route('annualReport');
+            $data = $this->input('data', []);
+
+            if (
+                $annualReport instanceof AnnualReport
+                && $annualReport->etablissement->type === EtablissementType::Primaire
+                && is_array($data)
+            ) {
+                AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
+            }
+        }];
     }
 }

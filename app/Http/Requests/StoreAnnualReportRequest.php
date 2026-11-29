@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\AnnualReportDataValidator;
 use App\AnnualReportSections;
 use App\AnnualReportType;
+use App\EtablissementType;
 use App\Models\AnnualReport;
 use App\Models\Etablissement;
 use Closure;
@@ -88,6 +90,13 @@ class StoreAnnualReportRequest extends FormRequest
                     'school_year',
                     'L’année scolaire doit couvrir deux années consécutives.',
                 );
+            }
+        }, function (Validator $validator): void {
+            $etablissement = $this->route('etablissement');
+            $data = $this->input('data', []);
+
+            if ($etablissement instanceof Etablissement && $etablissement->type === EtablissementType::Primaire && is_array($data)) {
+                AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
             }
         }];
     }

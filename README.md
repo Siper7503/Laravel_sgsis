@@ -8,7 +8,7 @@ Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suiven
 
 Les établissements portent un statut public ou privé, défini par l’administration. Les fiches historiques peuvent rester sans statut jusqu’à leur mise à jour. La rubrique financière du rapport annuel est disponible uniquement pour un établissement public (primaire ou secondaire) et compare l’exercice précédent aux prévisions de l’exercice en cours.
 
-Les effectifs d’élèves déplacés internes (EDI) sont également saisis pour le primaire, par niveau CP1 à CM2 et par filles/garçons.
+Les effectifs d’élèves déplacés internes (EDI) sont également saisis pour le primaire, par niveau CP1 à CM2 et par filles/garçons. Lorsqu’un effectif général du niveau est fourni, le nombre d’EDI correspondant ne peut le dépasser.
 
 Les brouillons primaires valident aussi les partenariats (type, partenaire, domaines d’action, date, responsable et contact) ainsi que l’organisation propre de l’école (devise, charte, règlement intérieur spécifique et projet d’établissement).
 
