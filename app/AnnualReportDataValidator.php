@@ -262,7 +262,7 @@ final class AnnualReportDataValidator
                 'data.organisation_pedagogique' => ['sometimes', 'array:emplois_du_temps'],
                 'data.organisation_pedagogique.emplois_du_temps' => ['sometimes', 'array', 'max:100'],
                 'data.organisation_pedagogique.emplois_du_temps.*' => [
-                    'sometimes', 'array:niveau,classe,grille,heures_dues,heures_assurees',
+                    'sometimes', 'array:niveau,classe,grille,heures_dues,heures_assurees,enseignants_par_matiere',
                 ],
                 'data.organisation_pedagogique.emplois_du_temps.*.niveau' => [
                     'sometimes', 'string', Rule::in(self::PRIMARY_LEVELS),
@@ -277,6 +277,10 @@ final class AnnualReportDataValidator
                 'data.organisation_pedagogique.emplois_du_temps.*.heures_assurees' => [
                     'sometimes', 'integer', 'min:0', 'max:60',
                 ],
+                'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere' => ['sometimes', 'array', 'max:50'],
+                'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*' => ['sometimes', 'array:matiere,enseignant'],
+                'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*.matiere' => ['sometimes', 'string', 'max:120', 'distinct'],
+                'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*.enseignant' => ['sometimes', 'string', 'max:200'],
                 'data.difficultes_solutions' => ['sometimes', 'array:domaines,autres'],
                 'data.difficultes_solutions.domaines' => [
                     'sometimes', 'array:'.implode(',', self::DIFFICULTY_DOMAINS),
@@ -321,7 +325,15 @@ final class AnnualReportDataValidator
                 'deroulement_rentree' => self::START_OF_YEAR_ACTIVITIES,
             ] as $section => $activityKeys) {
                 $sectionPath = "data.$section";
-                $rules[$sectionPath] = ['sometimes', 'array:activites,autres'];
+                $sectionKeys = $section === 'deroulement_rentree'
+                    ? 'activites,autres,date_debut_effectif_cours'
+                    : 'activites,autres';
+                $rules[$sectionPath] = ['sometimes', "array:$sectionKeys"];
+                if ($section === 'deroulement_rentree') {
+                    $rules["$sectionPath.date_debut_effectif_cours"] = [
+                        'sometimes', 'nullable', 'date_format:Y-m-d',
+                    ];
+                }
                 $rules["$sectionPath.activites"] = ['sometimes', 'array:'.implode(',', $activityKeys)];
                 $rules["$sectionPath.autres"] = ['sometimes', 'array', 'max:50'];
                 $rules["$sectionPath.autres.*"] = ['sometimes', 'array:activite,realisee,date_periode,observations'];
@@ -343,11 +355,11 @@ final class AnnualReportDataValidator
                 $rules += [
                     'data.resultats_examens' => ['sometimes', 'array:examens'],
                     'data.resultats_examens.examens' => ['sometimes', 'array'],
-                    'data.resultats_examens.examens.*' => ['sometimes', 'array:examen,candidats,admis'],
+                    'data.resultats_examens.examens.*' => ['sometimes', 'array:examen,presentes,admis'],
                     'data.resultats_examens.examens.*.examen' => ['sometimes', 'string', 'in:CEP'],
-                    'data.resultats_examens.examens.*.candidats' => ['sometimes', 'array:filles,garcons'],
-                    'data.resultats_examens.examens.*.candidats.filles' => ['sometimes', 'integer', 'min:0'],
-                    'data.resultats_examens.examens.*.candidats.garcons' => ['sometimes', 'integer', 'min:0'],
+                    'data.resultats_examens.examens.*.presentes' => ['sometimes', 'array:filles,garcons'],
+                    'data.resultats_examens.examens.*.presentes.filles' => ['sometimes', 'integer', 'min:0'],
+                    'data.resultats_examens.examens.*.presentes.garcons' => ['sometimes', 'integer', 'min:0'],
                     'data.resultats_examens.examens.*.admis' => ['sometimes', 'array:filles,garcons'],
                     'data.resultats_examens.examens.*.admis.filles' => ['sometimes', 'integer', 'min:0'],
                     'data.resultats_examens.examens.*.admis.garcons' => ['sometimes', 'integer', 'min:0'],
@@ -589,11 +601,11 @@ final class AnnualReportDataValidator
         return $rules + [
             'data.resultats_examens' => ['sometimes', 'array:examens'],
             'data.resultats_examens.examens' => ['sometimes', 'array'],
-            'data.resultats_examens.examens.*' => ['sometimes', 'array:examen,candidats,admis'],
+            'data.resultats_examens.examens.*' => ['sometimes', 'array:examen,presentes,admis'],
             'data.resultats_examens.examens.*.examen' => ['sometimes', 'string', 'max:80'],
-            'data.resultats_examens.examens.*.candidats' => ['sometimes', 'array:filles,garcons'],
-            'data.resultats_examens.examens.*.candidats.filles' => ['sometimes', 'integer', 'min:0'],
-            'data.resultats_examens.examens.*.candidats.garcons' => ['sometimes', 'integer', 'min:0'],
+            'data.resultats_examens.examens.*.presentes' => ['sometimes', 'array:filles,garcons'],
+            'data.resultats_examens.examens.*.presentes.filles' => ['sometimes', 'integer', 'min:0'],
+            'data.resultats_examens.examens.*.presentes.garcons' => ['sometimes', 'integer', 'min:0'],
             'data.resultats_examens.examens.*.admis' => ['sometimes', 'array:filles,garcons'],
             'data.resultats_examens.examens.*.admis.filles' => ['sometimes', 'integer', 'min:0'],
             'data.resultats_examens.examens.*.admis.garcons' => ['sometimes', 'integer', 'min:0'],
@@ -940,14 +952,14 @@ final class AnnualReportDataValidator
         foreach ($examResults['examens'] as $examResult) {
             if (
                 ! is_array($examResult)
-                || array_diff(array_keys($examResult), ['examen', 'candidats', 'admis']) !== []
+                || array_diff(array_keys($examResult), ['examen', 'presentes', 'admis']) !== []
                 || ! is_string($examResult['examen'] ?? null)
                 || trim($examResult['examen']) === ''
             ) {
                 return false;
             }
 
-            foreach (['candidats', 'admis'] as $countType) {
+            foreach (['presentes', 'admis'] as $countType) {
                 $counts = $examResult[$countType] ?? null;
 
                 if (
@@ -968,7 +980,7 @@ final class AnnualReportDataValidator
 
             foreach (['filles', 'garcons'] as $gender) {
                 if (
-                    (int) $examResult['admis'][$gender] > (int) $examResult['candidats'][$gender]
+                    (int) $examResult['admis'][$gender] > (int) $examResult['presentes'][$gender]
                 ) {
                     return false;
                 }

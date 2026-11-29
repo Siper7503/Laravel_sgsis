@@ -16,16 +16,20 @@ Les rubriques d’identification et de localisation acceptent les références d
 
 Pour les établissements secondaires, le rapport complet exige les activités prévues du formulaire. Pour les écoles primaires, l’agent peut renseigner uniquement les activités qui concernent son école. Une activité comprend sa réalisation, sa date ou période et, si nécessaire, une observation. L’agent peut aussi ajouter une activité libre.
 
+Pour le primaire, la rubrique « Rentrée pédagogique » comprend également la date effective de début des cours.
+
 ### Rubrique IX — Organes de gestion (primaire)
 
 Les brouillons primaires acceptent les instances de gestion déclarées par l’école, sans imposer une liste d’organes dont l’applicabilité n’est pas confirmée. Chaque instance peut indiquer son nom, son existence, le motif de son absence et ses membres (nom complet, titre, statut et contact). Les règles de complétude du secondaire restent distinctes.
 
 ### Organisation pédagogique (primaire)
 
-Les brouillons peuvent enregistrer un emploi du temps par classe primaire (CP1 à CM2), du lundi au samedi, sur les créneaux 7h–12h puis 14h–17h30. Les périodes sont 7h–8h, 8h–9h, 9h–10h, 10h–11h, 11h–12h, 14h–15h, 15h–16h et 16h–17h30. Chaque cellule peut contenir une matière ou activité. Les nombres hebdomadaires d’heures dues et assurées sont saisis par classe.
+Les brouillons peuvent enregistrer un emploi du temps par classe primaire (CP1 à CM2), du lundi au samedi, sur les créneaux 7h–12h puis 14h–17h30. Les périodes sont 7h–8h, 8h–9h, 9h–10h, 10h–11h, 11h–12h, 14h–15h, 15h–16h et 16h–17h30. Chaque cellule peut contenir une matière ou activité. Les nombres hebdomadaires d’heures dues et assurées sont saisis par classe. La liste des enseignants de la classe par matière peut également être renseignée.
 
 ### Difficultés et solutions
 
 Les brouillons primaires peuvent décrire les difficultés et solutions envisagées par domaine (pédagogique, ressources humaines, financier, matières d’œuvre, infrastructures et équipements), ainsi qu’ajouter un domaine libre.
 
 La soumission des rapports primaires reste désactivée jusqu’à la définition et la validation de toutes les rubriques du formulaire.
+
+Pour les résultats d’examens de sortie, le rapport distingue le nombre de candidats présentés et le nombre d’admis, ventilés par filles et garçons. Le contrôle métier refuse un nombre d’admis supérieur au nombre de candidats présentés.

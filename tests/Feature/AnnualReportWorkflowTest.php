@@ -126,7 +126,7 @@ class AnnualReportWorkflowTest extends TestCase
         ])
             ->assertCreated()
             ->assertJsonPath('data.report_type', 'sortie')
-            ->assertJsonPath('data.data.resultats_examens.examens.0.candidats.filles', 45);
+            ->assertJsonPath('data.data.resultats_examens.examens.0.presentes.filles', 45);
 
         $this->assertDatabaseCount('annual_reports', 2);
     }
@@ -178,6 +178,46 @@ class AnnualReportWorkflowTest extends TestCase
             ])
             ->assertCreated()
             ->assertJsonPath('data.data.preparation_rentree.activites.rencontre_autorites.realisee', true);
+    }
+
+    public function test_primary_draft_accepts_effective_course_start_date(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::DirecteurEcole,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'primaire']);
+        $agent->etablissements()->attach($etablissement);
+        $data = $this->primaryReportData();
+        $data['deroulement_rentree'] = ['date_debut_effectif_cours' => '2026-10-01'];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $data,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.deroulement_rentree.date_debut_effectif_cours', '2026-10-01');
+    }
+
+    public function test_primary_draft_rejects_invalid_effective_course_start_date(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::DirecteurEcole,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'primaire']);
+        $agent->etablissements()->attach($etablissement);
+        $data = $this->primaryReportData();
+        $data['deroulement_rentree'] = ['date_debut_effectif_cours' => '31/09/2026'];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $data,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.deroulement_rentree.date_debut_effectif_cours');
     }
 
     public function test_primary_draft_accepts_declared_management_bodies_and_members(): void
@@ -289,6 +329,10 @@ class AnnualReportWorkflowTest extends TestCase
             'emplois_du_temps' => [[
                 'niveau' => 'CP1',
                 'classe' => 'CP1 A',
+                'enseignants_par_matiere' => [[
+                    'matiere' => 'Lecture',
+                    'enseignant' => 'Aminata Sawadogo',
+                ]],
                 'grille' => [
                     'lundi' => ['7h-8h' => 'Lecture'],
                     'samedi' => ['16h-17h30' => 'Calcul'],
@@ -304,6 +348,7 @@ class AnnualReportWorkflowTest extends TestCase
                 'data' => $data,
             ])
             ->assertCreated()
+            ->assertJsonPath('data.data.organisation_pedagogique.emplois_du_temps.0.enseignants_par_matiere.0.enseignant', 'Aminata Sawadogo')
             ->assertJsonPath('data.data.organisation_pedagogique.emplois_du_temps.0.grille.lundi.7h-8h', 'Lecture')
             ->assertJsonPath('data.data.organisation_pedagogique.emplois_du_temps.0.grille.samedi.16h-17h30', 'Calcul')
             ->assertJsonPath('data.data.organisation_pedagogique.emplois_du_temps.0.heures_assurees', 22);
@@ -571,7 +616,7 @@ class AnnualReportWorkflowTest extends TestCase
         $reportData['resultats_examens'] = [
             'examens' => [[
                 'examen' => 'CEP',
-                'candidats' => ['filles' => 20, 'garcons' => 18],
+                'presentes' => ['filles' => 20, 'garcons' => 18],
                 'admis' => ['filles' => -1, 'garcons' => 16],
             ]],
         ];
@@ -1395,7 +1440,7 @@ class AnnualReportWorkflowTest extends TestCase
                 'examens' => [
                     [
                         'examen' => 'Examen de fin d’année',
-                        'candidats' => ['filles' => 45, 'garcons' => 38],
+                        'presentes' => ['filles' => 45, 'garcons' => 38],
                         'admis' => ['filles' => 40, 'garcons' => 34],
                     ],
                 ],
