@@ -41,3 +41,11 @@ Les brouillons primaires peuvent décrire les difficultés et solutions envisag�
 La soumission des rapports primaires est autorisée seulement lorsque les six niveaux sont renseignés (zéro est accepté), que les effectifs EDI respectent les effectifs totaux, que chaque classe recensée possède un emploi du temps et que la date effective de rentrée pédagogique est fournie. Le rapport de sortie requiert les résultats CEP. Les rubriques financières sont exigées pour les établissements publics.
 
 Pour les résultats d’examens de sortie, le rapport distingue le nombre de candidats présentés et le nombre d’admis, ventilés par filles et garçons. Le contrôle métier refuse un nombre d’admis supérieur au nombre de candidats présentés.
+
+## Echeances de depot des rapports
+
+Les comptes Admin et Superadmin peuvent programmer une echeance par annee scolaire et par type de rapport (rentree ou sortie). La portee couvre tous les agents (`all_agents`) ou une fonction (`proviseur` ou `directeur_ecole`). Si une echeance specifique et une echeance generale sont actives pour le meme rapport, celle de la fonction est prioritaire. Une echeance peut etre modifiee ou desactivee.
+
+La date `due_at` utilise le format `YYYY-MM-DDTHH:mm` et le fuseau de l application (`UTC`, identique a l heure de Ouagadougou). L agent consulte son echeance via `GET /api/annual-report-deadlines/current` avec `school_year` et `report_type`. Un Admin fournit aussi `agent_function_scope`.
+
+Une echeance depassee ferme automatiquement la section de depot : aucun rapport, meme retourne pour correction, ne peut etre soumis apres cette date. Un Admin ou Superadmin peut rouvrir la section avec `is_submission_reopened`; une fois rouverte, toutes les soumissions redeviennent possibles. L etat effectif est consultable dans `GET /api/annual-report-deadlines/current`.

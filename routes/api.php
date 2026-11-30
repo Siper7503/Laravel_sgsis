@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AnnualReportController;
+use App\Http\Controllers\Api\AnnualReportDeadlineController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DiscussionController;
 use App\Http\Controllers\Api\EtablissementAgentController;
@@ -50,6 +51,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/etablissements/map', [EtablissementController::class, 'map'])
             ->name('etablissements.map');
+
+        Route::get('/annual-report-deadlines/current', [AnnualReportDeadlineController::class, 'current'])
+            ->middleware('role:superadmin,admin,agent')
+            ->name('annual-report-deadlines.current');
+
+        Route::apiResource('annual-report-deadlines', AnnualReportDeadlineController::class)
+            ->only(['index', 'show', 'store', 'update'])
+            ->parameters(['annual-report-deadlines' => 'annualReportDeadline']);
 
         Route::apiResource('etablissements', EtablissementController::class);
 

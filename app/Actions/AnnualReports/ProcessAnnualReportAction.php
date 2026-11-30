@@ -7,8 +7,10 @@ use App\AnnualReportStatus;
 use App\AnnualReportType;
 use App\EtablissementType;
 use App\Models\AnnualReport;
+use App\Models\AnnualReportDeadline;
 use App\Models\Etablissement;
 use App\Models\User;
+use App\UserFunction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -74,6 +76,8 @@ class ProcessAnnualReportAction
                     'status' => ['Ce rapport ne peut pas être soumis à cette étape.'],
                 ]);
             }
+
+            $this->ensureSubmissionSectionIsOpen($report);
 
             $missingSections = AnnualReportSections::missing(
                 $report->data ?? [],
@@ -194,6 +198,41 @@ class ProcessAnnualReportAction
             ->lockForUpdate()
             ->whereKey($annualReport->getKey())
             ->firstOrFail();
+    }
+
+    private function ensureSubmissionSectionIsOpen(AnnualReport $report): void
+    {
+        $agentFunction = match ($report->etablissement->type) {
+            EtablissementType::Primaire => UserFunction::DirecteurEcole->value,
+            EtablissementType::Secondaire => UserFunction::Proviseur->value,
+        };
+
+        $deadlineQuery = AnnualReportDeadline::query()
+            ->where('is_active', true)
+            ->where('school_year', $report->school_year)
+            ->where('report_type', $report->report_type->value);
+
+        $deadline = (clone $deadlineQuery)
+            ->where('agent_function_scope', $agentFunction)
+            ->lockForUpdate()
+            ->first();
+
+        $deadline ??= $deadlineQuery
+            ->where('agent_function_scope', 'all_agents')
+            ->lockForUpdate()
+            ->first();
+
+        if (
+            $deadline !== null
+            && now()->greaterThan($deadline->due_at)
+            && ! $deadline->is_submission_reopened
+        ) {
+            throw ValidationException::withMessages([
+                'deadline' => [
+                    'La section de dépôt est fermée depuis le '.$deadline->due_at->format('d/m/Y à H:i').'. Contactez un administrateur pour sa réouverture.',
+                ],
+            ]);
+        }
     }
 
     private function transition(
