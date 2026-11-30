@@ -65,15 +65,65 @@ class AnnualReportIndexTest extends TestCase
             ->assertJsonPath('data.1.id', $secondReport->id);
     }
 
-    private function createReport(Etablissement $etablissement, User $creator): AnnualReport
+    public function test_dse_and_dgss_lists_only_include_reports_in_their_workflow(): void
     {
+        $dse = User::factory()->create([
+            'role' => UserRole::Admin,
+            'organizational_function' => UserFunction::DirecteurDse,
+        ]);
+        $dgss = User::factory()->create([
+            'role' => UserRole::Admin,
+            'organizational_function' => UserFunction::DirecteurDgss,
+        ]);
+        $reports = [];
+
+        foreach (AnnualReportStatus::cases() as $status) {
+            $report = $this->createReport(Etablissement::factory()->create(), $dse, $status);
+            $reports[$status->value] = $report;
+        }
+
+        $this->actingAs($dse)
+            ->getJson('/api/annual-reports')
+            ->assertOk()
+            ->assertJsonCount(5, 'data');
+
+        $this->getJson('/api/annual-reports/'.$reports[AnnualReportStatus::Draft->value]->id)
+            ->assertForbidden();
+        $this->getJson('/api/annual-reports/'.$reports[AnnualReportStatus::ReturnedToAgent->value]->id)
+            ->assertOk();
+
+        $this->actingAs($dgss)
+            ->getJson('/api/annual-reports')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $this->getJson('/api/annual-reports/'.$reports[AnnualReportStatus::SubmittedToDse->value]->id)
+            ->assertForbidden();
+        $this->getJson('/api/annual-reports/'.$reports[AnnualReportStatus::SubmittedToDgss->value]->id)
+            ->assertOk();
+        $this->getJson('/api/annual-reports/'.$reports[AnnualReportStatus::Approved->value]->id)
+            ->assertOk();
+
+        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $this->actingAs($superadmin)
+            ->getJson('/api/annual-reports')
+            ->assertOk()
+            ->assertJsonCount(6, 'data')
+            ->assertJsonFragment(['id' => $reports[AnnualReportStatus::Draft->value]->id]);
+    }
+
+    private function createReport(
+        Etablissement $etablissement,
+        User $creator,
+        AnnualReportStatus $status = AnnualReportStatus::SubmittedToDse,
+    ): AnnualReport {
         return AnnualReport::query()->create([
             'etablissement_id' => $etablissement->getKey(),
             'created_by' => $creator->getKey(),
             'school_year' => '2026-2027',
             'report_type' => AnnualReportType::Rentree,
             'form_version' => 1,
-            'status' => AnnualReportStatus::SubmittedToDse,
+            'status' => $status,
             'data' => [],
         ]);
     }

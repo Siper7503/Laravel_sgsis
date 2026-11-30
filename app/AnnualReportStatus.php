@@ -25,4 +25,30 @@ enum AnnualReportStatus: string
     {
         return $this === self::SubmittedToDgss;
     }
+
+    /**
+     * @return array<int, self>
+     */
+    public static function visibleToDse(): array
+    {
+        return [
+            self::SubmittedToDse,
+            self::ReturnedToAgent,
+            self::SubmittedToDgss,
+            self::ReturnedToDse,
+            self::Approved,
+        ];
+    }
+
+    /**
+     * @return array<int, self>
+     */
+    public static function visibleToDgss(): array
+    {
+        return [
+            self::SubmittedToDgss,
+            self::ReturnedToDse,
+            self::Approved,
+        ];
+    }
 }

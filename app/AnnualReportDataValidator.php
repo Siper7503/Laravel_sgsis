@@ -991,7 +991,11 @@ final class AnnualReportDataValidator
                 return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
             }
 
-            $level = $studentsByLevel[$row['niveau']];
+            $level = $studentsByLevel[$row['niveau']] ?? null;
+            if (! is_array($level)) {
+                return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
+            }
+
             if ($row['filles'] > $level['filles'] || $row['garcons'] > $level['garcons']) {
                 return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
             }
@@ -1103,7 +1107,8 @@ final class AnnualReportDataValidator
         }
 
         foreach ($expectedLevels as $level) {
-            if ($timetablesByLevel[$level] !== $studentsByLevel[$level]['classes_pedagogiques']) {
+            $levelStudents = $studentsByLevel[$level] ?? null;
+            if (! is_array($levelStudents) || $timetablesByLevel[$level] !== $levelStudents['classes_pedagogiques']) {
                 return self::invalidPrimarySubmission($invalidField, 'data.organisation_pedagogique.emplois_du_temps');
             }
         }
@@ -1123,6 +1128,9 @@ final class AnnualReportDataValidator
         return true;
     }
 
+    /**
+     * @param-out string $invalidField
+     */
     private static function invalidPrimarySubmission(?string &$invalidField, string $field): bool
     {
         $invalidField = $field;

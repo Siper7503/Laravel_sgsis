@@ -6,6 +6,8 @@ Application Laravel de gestion et de suivi des infrastructures scolaires, avec u
 
 L'API `GET /api/annual-reports` accepte les filtres `etablissement_id` et `arrondissement`. Le parametre `submission_order=asc|desc` trie les rapports par la date de leur derniere transmission a la DSE. La reponse inclut cette date dans `submitted_at` et l'arrondissement de l'etablissement.
 
+Les listes et l'acces direct aux rapports sont limites selon la fonction de l'administrateur : la DSE suit les rapports soumis dans son circuit, la DGSS voit ceux qui lui sont transmis et les rapports approuves. Le Superadmin conserve une vue complete pour l'audit.
+
 ## Rapports annuels
 
 Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suivent un workflow de soumission et de validation. Les règles de saisie varient selon le type de structure scolaire.

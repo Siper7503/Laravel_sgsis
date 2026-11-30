@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\AnnualReportStatus;
 use App\EtablissementType;
 use App\Models\AnnualReport;
 use App\Models\Etablissement;
@@ -14,11 +15,12 @@ class AnnualReportPolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [
-            UserRole::Agent,
-            UserRole::Admin,
-            UserRole::Superadmin,
-        ], true);
+        if (in_array($user->role, [UserRole::Agent, UserRole::Superadmin], true)) {
+            return true;
+        }
+
+        return $user->role === UserRole::Admin
+            && in_array($user->organizational_function, [UserFunction::DirecteurDse, UserFunction::DirecteurDgss], true);
     }
 
     public function view(User $user, AnnualReport $annualReport): Response|bool
@@ -29,10 +31,21 @@ class AnnualReportPolicy
                 : Response::denyAsNotFound();
         }
 
-        return in_array($user->role, [
-            UserRole::Admin,
-            UserRole::Superadmin,
-        ], true);
+        if ($user->role === UserRole::Superadmin) {
+            return true;
+        }
+
+        if ($user->role !== UserRole::Admin) {
+            return false;
+        }
+
+        $visibleStatuses = match ($user->organizational_function) {
+            UserFunction::DirecteurDse => AnnualReportStatus::visibleToDse(),
+            UserFunction::DirecteurDgss => AnnualReportStatus::visibleToDgss(),
+            default => [],
+        };
+
+        return in_array($annualReport->status, $visibleStatuses, true);
     }
 
     public function create(User $user, Etablissement $etablissement): Response|bool

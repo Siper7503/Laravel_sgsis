@@ -13,6 +13,7 @@ use App\Http\Requests\UpdateAnnualReportRequest;
 use App\Models\AnnualReport;
 use App\Models\Etablissement;
 use App\Models\User;
+use App\UserFunction;
 use App\UserRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -62,6 +63,19 @@ class AnnualReportController extends Controller
             $query->whereHas('etablissement.agents', function ($agents) use ($user): void {
                 $agents->whereKey($user->getKey());
             });
+        }
+
+        if ($user instanceof User && $user->role === UserRole::Admin) {
+            $visibleStatuses = match ($user->organizational_function) {
+                UserFunction::DirecteurDse => AnnualReportStatus::visibleToDse(),
+                UserFunction::DirecteurDgss => AnnualReportStatus::visibleToDgss(),
+                default => [],
+            };
+
+            $query->whereIn('status', array_map(
+                static fn (AnnualReportStatus $status): string => $status->value,
+                $visibleStatuses,
+            ));
         }
 
         $query
