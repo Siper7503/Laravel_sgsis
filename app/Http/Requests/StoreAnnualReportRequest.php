@@ -97,6 +97,7 @@ class StoreAnnualReportRequest extends FormRequest
 
             if ($etablissement instanceof Etablissement && $etablissement->type === EtablissementType::Primaire && is_array($data)) {
                 AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
+                AnnualReportDataValidator::validatePrimaryTimetableSubjects($data, $validator);
             }
         }];
     }

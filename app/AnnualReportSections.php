@@ -78,4 +78,17 @@ final class AnnualReportSections
     ): bool {
         return AnnualReportDataValidator::hasValidStructure($data, $reportType, $etablissementType, $etablissementStatus);
     }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, array<int, string>>
+     */
+    public static function submissionErrors(
+        array $data,
+        AnnualReportType $reportType,
+        ?EtablissementType $etablissementType,
+        ?string $etablissementStatus,
+    ): array {
+        return AnnualReportDataValidator::submissionErrors($data, $reportType, $etablissementType, $etablissementStatus);
+    }
 }

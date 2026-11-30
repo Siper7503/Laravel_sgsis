@@ -289,7 +289,7 @@ final class AnnualReportDataValidator
                 ],
                 'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere' => ['sometimes', 'array', 'max:50'],
                 'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*' => ['sometimes', 'array:matiere,enseignant'],
-                'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*.matiere' => ['sometimes', 'string', 'max:120', 'distinct'],
+                'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*.matiere' => ['sometimes', 'string', 'max:120'],
                 'data.organisation_pedagogique.emplois_du_temps.*.enseignants_par_matiere.*.enseignant' => ['sometimes', 'string', 'max:200'],
                 'data.difficultes_solutions' => ['sometimes', 'array:domaines,autres'],
                 'data.difficultes_solutions.domaines' => [
@@ -677,6 +677,53 @@ final class AnnualReportDataValidator
     }
 
     /**
+     * Rejects duplicate subjects within a class timetable while allowing the same subject in other classes.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function validatePrimaryTimetableSubjects(array $data, Validator $validator): void
+    {
+        if ($validator->errors()->has('data.organisation_pedagogique.emplois_du_temps')) {
+            return;
+        }
+
+        $organization = $data['organisation_pedagogique'] ?? null;
+        $timetables = is_array($organization) ? ($organization['emplois_du_temps'] ?? []) : [];
+        if (! is_array($timetables)) {
+            return;
+        }
+
+        foreach ($timetables as $timetableIndex => $timetable) {
+            if (! is_array($timetable)) {
+                continue;
+            }
+
+            $subjects = [];
+            foreach ($timetable['enseignants_par_matiere'] ?? [] as $subjectIndex => $subjectRow) {
+                if (! is_array($subjectRow) || ! is_string($subjectRow['matiere'] ?? null)) {
+                    continue;
+                }
+
+                $subject = mb_strtolower(trim($subjectRow['matiere']));
+                if ($subject === '') {
+                    continue;
+                }
+
+                if (isset($subjects[$subject])) {
+                    $validator->errors()->add(
+                        "data.organisation_pedagogique.emplois_du_temps.$timetableIndex.enseignants_par_matiere.$subjectIndex.matiere",
+                        'Une matière ne peut apparaître qu’une seule fois dans l’emploi du temps de cette classe.',
+                    );
+
+                    continue;
+                }
+
+                $subjects[$subject] = true;
+            }
+        }
+    }
+
+    /**
      * @return array<string, array<int, string>>
      */
     private static function financialRules(): array
@@ -740,6 +787,14 @@ final class AnnualReportDataValidator
             }
         }
 
+        if (! in_array($etablissementStatus, ['public', 'prive'], true)) {
+            return false;
+        }
+
+        if ($etablissementType === EtablissementType::Primaire) {
+            return self::hasValidPrimarySubmissionData($data, $reportType, $etablissementStatus);
+        }
+
         if ($etablissementType !== EtablissementType::Secondaire) {
             return true;
         }
@@ -796,11 +851,395 @@ final class AnnualReportDataValidator
             return false;
         }
 
+        if ($etablissementStatus === 'public' && ! self::hasCompleteFinancialData($data['situation_financiere'])) {
+            return false;
+        }
+
         if (! self::hasValidContestResults($data['resultats_concours'])) {
             return false;
         }
 
         return $reportType !== AnnualReportType::Sortie || self::hasValidExamResults($data['resultats_examens']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, array<int, string>>
+     */
+    public static function submissionErrors(
+        array $data,
+        AnnualReportType $reportType,
+        ?EtablissementType $etablissementType,
+        ?string $etablissementStatus,
+    ): array {
+        $missingSections = self::missing($data, $reportType, $etablissementType, $etablissementStatus);
+        if ($missingSections !== []) {
+            return [
+                'data' => ['Sections manquantes : '.implode(', ', $missingSections).'.'],
+            ];
+        }
+
+        $allowedKeys = self::keysForType($reportType, $etablissementType, $etablissementStatus);
+        if (array_diff(array_keys($data), $allowedKeys) !== []) {
+            return ['data' => ['Le rapport contient des rubriques incompatibles avec sa structure scolaire.']];
+        }
+
+        foreach ($allowedKeys as $section) {
+            if (! is_array($data[$section])) {
+                return ["data.$section" => ['Cette rubrique doit contenir un objet de données valide.']];
+            }
+        }
+
+        if (! in_array($etablissementStatus, ['public', 'prive'], true)) {
+            return ['etablissement' => ['Le statut de l’établissement doit être défini avant la soumission.']];
+        }
+
+        if ($etablissementType === EtablissementType::Primaire) {
+            $invalidField = null;
+            if (! self::hasValidPrimarySubmissionData($data, $reportType, $etablissementStatus, $invalidField)) {
+                return [($invalidField ?? 'data') => ['Cette rubrique est incomplète ou contient des données incohérentes.']];
+            }
+
+            return [];
+        }
+
+        return self::hasValidStructure($data, $reportType, $etablissementType, $etablissementStatus)
+            ? []
+            : ['data' => ['Les données du rapport sont incohérentes avec les règles de sa structure scolaire ou de son type.']];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function hasValidPrimarySubmissionData(
+        array $data,
+        AnnualReportType $reportType,
+        ?string $etablissementStatus,
+        ?string &$invalidField = null,
+    ): bool {
+        $expectedLevels = self::PRIMARY_LEVELS;
+        $studentRows = $data['effectifs_eleves']['niveaux'] ?? null;
+        $buildingCount = $data['effectifs_eleves']['infrastructures']['batiments'] ?? null;
+        if (! is_array($studentRows) || ! array_is_list($studentRows) || count($studentRows) !== count($expectedLevels)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.effectifs_eleves.niveaux');
+        }
+
+        $studentsByLevel = [];
+        foreach ($studentRows as $row) {
+            if (
+                ! is_array($row)
+                || ! in_array($row['niveau'] ?? null, $expectedLevels, true)
+                || isset($studentsByLevel[$row['niveau']])
+                || ! self::isNonNegativeInteger($row['classes_pedagogiques'] ?? null)
+                || ! self::isNonNegativeInteger($row['filles'] ?? null)
+                || ! self::isNonNegativeInteger($row['garcons'] ?? null)
+                || ! self::isNonNegativeInteger($row['salles_classe'] ?? null)
+            ) {
+                return self::invalidPrimarySubmission($invalidField, 'data.effectifs_eleves.niveaux');
+            }
+
+            $studentsByLevel[$row['niveau']] = $row;
+        }
+
+        if (array_diff($expectedLevels, array_keys($studentsByLevel)) !== [] || ! self::isNonNegativeInteger($buildingCount)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.effectifs_eleves.infrastructures.batiments');
+        }
+
+        $staff = $data['personnel_enseignant'] ?? [];
+        if (! is_array($staff) || ! self::hasValidPrimaryTeacherCounts($staff['effectif_total'] ?? null)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.personnel_enseignant.effectif_total');
+        }
+
+        $staffRows = $staff['par_niveau'] ?? null;
+        if (! is_array($staffRows) || ! array_is_list($staffRows) || count($staffRows) !== count($expectedLevels)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.personnel_enseignant.par_niveau');
+        }
+
+        $staffByLevel = [];
+        foreach ($staffRows as $row) {
+            if (
+                ! is_array($row)
+                || ! in_array($row['niveau'] ?? null, $expectedLevels, true)
+                || isset($staffByLevel[$row['niveau']])
+                || ! self::isNonNegativeInteger($row['enseignantes'] ?? null)
+                || ! self::isNonNegativeInteger($row['enseignants'] ?? null)
+            ) {
+                return self::invalidPrimarySubmission($invalidField, 'data.personnel_enseignant.par_niveau');
+            }
+
+            $staffByLevel[$row['niveau']] = true;
+        }
+
+        if (array_diff($expectedLevels, array_keys($staffByLevel)) !== []) {
+            return self::invalidPrimarySubmission($invalidField, 'data.personnel_enseignant.par_niveau');
+        }
+
+        $ediRows = $data['effectifs_edi']['niveaux'] ?? null;
+        if (! is_array($ediRows) || ! array_is_list($ediRows) || count($ediRows) !== count($expectedLevels)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
+        }
+
+        $ediByLevel = [];
+        foreach ($ediRows as $row) {
+            if (
+                ! is_array($row)
+                || ! in_array($row['niveau'] ?? null, $expectedLevels, true)
+                || isset($ediByLevel[$row['niveau']])
+                || ! self::isNonNegativeInteger($row['filles'] ?? null)
+                || ! self::isNonNegativeInteger($row['garcons'] ?? null)
+            ) {
+                return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
+            }
+
+            $level = $studentsByLevel[$row['niveau']];
+            if ($row['filles'] > $level['filles'] || $row['garcons'] > $level['garcons']) {
+                return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
+            }
+
+            $ediByLevel[$row['niveau']] = true;
+        }
+
+        if (array_diff($expectedLevels, array_keys($ediByLevel)) !== []) {
+            return self::invalidPrimarySubmission($invalidField, 'data.effectifs_edi.niveaux');
+        }
+
+        $director = $data['personnel_direction']['directeur'] ?? null;
+        if (
+            ! is_array($director)
+            || ! self::isNonEmptyString($director['nom_complet'] ?? null, 200)
+            || ! in_array($director['sexe'] ?? null, ['femme', 'homme'], true)
+            || ! self::isNonEmptyString($director['qualification'] ?? null, 150)
+            || ! self::isBooleanValue($director['assure_classe'] ?? null)
+        ) {
+            return self::invalidPrimarySubmission($invalidField, 'data.personnel_direction.directeur');
+        }
+
+        $startDate = $data['deroulement_rentree']['date_debut_effectif_cours'] ?? null;
+        if (! is_string($startDate) || ! self::isValidDate($startDate)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.deroulement_rentree.date_debut_effectif_cours');
+        }
+
+        $timetables = $data['organisation_pedagogique']['emplois_du_temps'] ?? null;
+        $expectedTimetableCount = array_sum(array_column($studentsByLevel, 'classes_pedagogiques'));
+        if (! is_array($timetables) || ! array_is_list($timetables) || count($timetables) !== $expectedTimetableCount) {
+            return self::invalidPrimarySubmission($invalidField, 'data.organisation_pedagogique.emplois_du_temps');
+        }
+
+        $timetablesByLevel = array_fill_keys($expectedLevels, 0);
+        $classNames = [];
+        foreach ($timetables as $timetableIndex => $timetable) {
+            if (
+                ! is_array($timetable)
+                || ! in_array($timetable['niveau'] ?? null, $expectedLevels, true)
+                || ! self::isNonEmptyString($timetable['classe'] ?? null, 100)
+                || ! is_array($timetable['grille'] ?? null)
+                || ! self::isNonNegativeInteger($timetable['heures_dues'] ?? null)
+                || ! self::isNonNegativeInteger($timetable['heures_assurees'] ?? null)
+                || ! is_array($timetable['enseignants_par_matiere'] ?? null)
+                || ! array_is_list($timetable['enseignants_par_matiere'])
+                || $timetable['enseignants_par_matiere'] === []
+                || (int) $timetable['heures_assurees'] > (int) $timetable['heures_dues']
+            ) {
+                return self::invalidPrimarySubmission(
+                    $invalidField,
+                    "data.organisation_pedagogique.emplois_du_temps.$timetableIndex",
+                );
+            }
+
+            $hasScheduledActivity = false;
+            foreach ($timetable['grille'] as $day => $periods) {
+                if (! in_array($day, self::SCHOOL_DAYS, true) || ! is_array($periods)) {
+                    return self::invalidPrimarySubmission(
+                        $invalidField,
+                        "data.organisation_pedagogique.emplois_du_temps.$timetableIndex.grille.$day",
+                    );
+                }
+
+                foreach ($periods as $period => $activity) {
+                    if (
+                        ! in_array($period, self::PRIMARY_SCHOOL_PERIODS, true)
+                        || ! is_string($activity)
+                        || trim($activity) === ''
+                    ) {
+                        return self::invalidPrimarySubmission(
+                            $invalidField,
+                            "data.organisation_pedagogique.emplois_du_temps.$timetableIndex.grille.$day.$period",
+                        );
+                    }
+
+                    $hasScheduledActivity = true;
+                }
+            }
+
+            if (! $hasScheduledActivity) {
+                return self::invalidPrimarySubmission(
+                    $invalidField,
+                    "data.organisation_pedagogique.emplois_du_temps.$timetableIndex.grille",
+                );
+            }
+
+            foreach ($timetable['enseignants_par_matiere'] as $subjectIndex => $teacherBySubject) {
+                if (
+                    ! is_array($teacherBySubject)
+                    || ! self::isNonEmptyString($teacherBySubject['matiere'] ?? null, 120)
+                    || ! self::isNonEmptyString($teacherBySubject['enseignant'] ?? null, 200)
+                ) {
+                    return self::invalidPrimarySubmission(
+                        $invalidField,
+                        "data.organisation_pedagogique.emplois_du_temps.$timetableIndex.enseignants_par_matiere.$subjectIndex",
+                    );
+                }
+            }
+
+            $classKey = $timetable['niveau'].'|'.mb_strtolower(trim($timetable['classe']));
+            if (isset($classNames[$classKey])) {
+                return self::invalidPrimarySubmission(
+                    $invalidField,
+                    "data.organisation_pedagogique.emplois_du_temps.$timetableIndex.classe",
+                );
+            }
+            $classNames[$classKey] = true;
+            $timetablesByLevel[$timetable['niveau']]++;
+        }
+
+        foreach ($expectedLevels as $level) {
+            if ($timetablesByLevel[$level] !== $studentsByLevel[$level]['classes_pedagogiques']) {
+                return self::invalidPrimarySubmission($invalidField, 'data.organisation_pedagogique.emplois_du_temps');
+            }
+        }
+
+        if (! self::hasCompletePrimaryManagementBodies($data['organes_gestion']['instances'] ?? null)) {
+            return self::invalidPrimarySubmission($invalidField, 'data.organes_gestion.instances');
+        }
+
+        if ($reportType === AnnualReportType::Sortie && ! self::hasValidPrimaryExamResults($data['resultats_examens'] ?? [])) {
+            return self::invalidPrimarySubmission($invalidField, 'data.resultats_examens.examens');
+        }
+
+        if ($etablissementStatus === 'public' && ! self::hasCompleteFinancialData($data['situation_financiere'] ?? [])) {
+            return self::invalidPrimarySubmission($invalidField, 'data.situation_financiere');
+        }
+
+        return true;
+    }
+
+    private static function invalidPrimarySubmission(?string &$invalidField, string $field): bool
+    {
+        $invalidField = $field;
+
+        return false;
+    }
+
+    private static function hasCompletePrimaryManagementBodies(mixed $instances): bool
+    {
+        if (! is_array($instances) || ! array_is_list($instances) || $instances === []) {
+            return false;
+        }
+
+        foreach ($instances as $instance) {
+            if (
+                ! is_array($instance)
+                || ! self::isNonEmptyString($instance['nom'] ?? null, 150)
+                || ! self::isBooleanValue($instance['existe'] ?? null)
+            ) {
+                return false;
+            }
+
+            if (in_array($instance['existe'], [false, 0, '0'], true)) {
+                if (! self::isNonEmptyString($instance['motif_absence'] ?? null, 1000)) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (
+                ! is_array($instance['membres'] ?? null)
+                || ! array_is_list($instance['membres'])
+                || $instance['membres'] === []
+            ) {
+                return false;
+            }
+
+            foreach ($instance['membres'] as $member) {
+                if (
+                    ! is_array($member)
+                    || ! self::isNonEmptyString($member['nom_complet'] ?? null, 200)
+                    || ! self::isNonEmptyString($member['titre'] ?? null, 150)
+                    || ! self::isNonEmptyString($member['statut'] ?? null, 120)
+                    || ! self::isNonEmptyString($member['contact'] ?? null, 100)
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $examResults
+     */
+    private static function hasValidPrimaryExamResults(array $examResults): bool
+    {
+        if (! self::hasValidExamResults($examResults)) {
+            return false;
+        }
+
+        foreach ($examResults['examens'] as $examResult) {
+            if (mb_strtoupper(trim($examResult['examen'])) === 'CEP') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isValidDate(string $date): bool
+    {
+        $parsedDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        return $parsedDate !== false
+            && $parsedDate->format('Y-m-d') === $date
+            && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0));
+    }
+
+    private static function hasValidPrimaryTeacherCounts(mixed $counts): bool
+    {
+        return is_array($counts)
+            && array_diff(array_keys($counts), ['enseignantes', 'enseignants']) === []
+            && array_key_exists('enseignantes', $counts)
+            && array_key_exists('enseignants', $counts)
+            && self::isNonNegativeInteger($counts['enseignantes'])
+            && self::isNonNegativeInteger($counts['enseignants']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $financialData
+     */
+    private static function hasCompleteFinancialData(array $financialData): bool
+    {
+        $rows = [
+            'recettes' => ['frais_participation_scolarite', 'autres_contributions_ce', 'subvention_vacation', 'subventions_collectivites_territoriales', 'autres_recettes'],
+            'depenses' => ['reversement_10_pourcent_dr_dp', 'salaires_personnel', 'frais_vacation', 'investissements_equipements'],
+        ];
+
+        foreach (['exercice_precedent', 'exercice_en_cours'] as $year) {
+            foreach ($rows as $category => $categoryRows) {
+                if (! is_array($financialData[$year][$category] ?? null)) {
+                    return false;
+                }
+
+                foreach ($categoryRows as $row) {
+                    if (! isset($financialData[$year][$category][$row]) || ! is_numeric($financialData[$year][$category][$row]) || $financialData[$year][$category][$row] < 0) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -2,6 +2,10 @@
 
 Application Laravel de gestion et de suivi des infrastructures scolaires, avec une interface React/Inertia.
 
+## Consultation des rapports
+
+L'API `GET /api/annual-reports` accepte les filtres `etablissement_id` et `arrondissement`. Le parametre `submission_order=asc|desc` trie les rapports par la date de leur derniere transmission a la DSE. La reponse inclut cette date dans `submitted_at` et l'arrondissement de l'etablissement.
+
 ## Rapports annuels
 
 Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suivent un workflow de soumission et de validation. Les règles de saisie varient selon le type de structure scolaire.
@@ -32,6 +36,6 @@ Les brouillons peuvent enregistrer un emploi du temps par classe primaire (CP1 �
 
 Les brouillons primaires peuvent décrire les difficultés et solutions envisagées par domaine (pédagogique, ressources humaines, financier, matières d’œuvre, infrastructures et équipements), ainsi qu’ajouter un domaine libre.
 
-La soumission des rapports primaires reste désactivée jusqu’à la définition et la validation de toutes les rubriques du formulaire.
+La soumission des rapports primaires est autorisée seulement lorsque les six niveaux sont renseignés (zéro est accepté), que les effectifs EDI respectent les effectifs totaux, que chaque classe recensée possède un emploi du temps et que la date effective de rentrée pédagogique est fournie. Le rapport de sortie requiert les résultats CEP. Les rubriques financières sont exigées pour les établissements publics.
 
 Pour les résultats d’examens de sortie, le rapport distingue le nombre de candidats présentés et le nombre d’admis, ventilés par filles et garçons. Le contrôle métier refuse un nombre d’admis supérieur au nombre de candidats présentés.

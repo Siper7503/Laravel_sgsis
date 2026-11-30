@@ -14,6 +14,7 @@ use App\Models\AnnualReport;
 use App\Models\Etablissement;
 use App\Models\User;
 use App\UserRole;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +30,9 @@ class AnnualReportController extends Controller
             'school_year' => ['sometimes', 'string', 'regex:/^\d{4}-\d{4}$/'],
             'status' => ['sometimes', Rule::enum(AnnualReportStatus::class)],
             'report_type' => ['sometimes', Rule::enum(AnnualReportType::class)],
+            'etablissement_id' => ['sometimes', 'integer', 'exists:etablissements,id'],
+            'arrondissement' => ['sometimes', 'string', 'max:150'],
+            'submission_order' => ['sometimes', Rule::in(['asc', 'desc'])],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -45,8 +49,12 @@ class AnnualReportController extends Controller
                 'created_at',
                 'updated_at',
             ])
+            ->withMax([
+                'events as submitted_at' => static fn (Builder $eventQuery): Builder => $eventQuery
+                    ->where('action', 'submitted_to_dse'),
+            ], 'created_at')
             ->with([
-                'etablissement:id,nom,code,type',
+                'etablissement:id,nom,code,type,arrondissement',
                 'creator:id,name',
             ]);
 
@@ -69,8 +77,26 @@ class AnnualReportController extends Controller
                 isset($validated['report_type']),
                 fn ($query) => $query->where('report_type', $validated['report_type']),
             )
-            ->orderByDesc('school_year')
-            ->orderByDesc('id');
+            ->when(
+                isset($validated['etablissement_id']),
+                fn (Builder $query): Builder => $query->where('etablissement_id', $validated['etablissement_id']),
+            )
+            ->when(
+                isset($validated['arrondissement']),
+                fn (Builder $query): Builder => $query->whereHas(
+                    'etablissement',
+                    fn (Builder $etablissementQuery): Builder => $etablissementQuery
+                        ->where('arrondissement', $validated['arrondissement']),
+                ),
+            )
+            ->when(
+                isset($validated['submission_order']),
+                fn (Builder $query): Builder => $query
+                    ->orderByRaw('submitted_at IS NULL ASC')
+                    ->orderBy('submitted_at', $validated['submission_order'])
+                    ->orderBy('id', $validated['submission_order']),
+                fn (Builder $query): Builder => $query->orderByDesc('school_year')->orderByDesc('id'),
+            );
 
         return response()->json($query->paginate($validated['per_page'] ?? 20));
     }

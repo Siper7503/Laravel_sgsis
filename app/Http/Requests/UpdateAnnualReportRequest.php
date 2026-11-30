@@ -69,6 +69,7 @@ class UpdateAnnualReportRequest extends FormRequest
                 && is_array($data)
             ) {
                 AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
+                AnnualReportDataValidator::validatePrimaryTimetableSubjects($data, $validator);
             }
         }];
     }

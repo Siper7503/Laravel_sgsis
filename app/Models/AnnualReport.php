@@ -7,11 +7,13 @@ use App\AnnualReportType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property AnnualReportType $report_type
  * @property AnnualReportStatus $status
  * @property array<string, mixed> $data
+ * @property Carbon|null $submitted_at
  */
 class AnnualReport extends Model
 {
@@ -56,6 +58,7 @@ class AnnualReport extends Model
             'status' => AnnualReportStatus::class,
             'form_version' => 'integer',
             'data' => 'array',
+            'submitted_at' => 'datetime',
         ];
     }
 }

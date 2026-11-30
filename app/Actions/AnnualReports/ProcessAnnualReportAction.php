@@ -75,14 +75,6 @@ class ProcessAnnualReportAction
                 ]);
             }
 
-            if ($report->etablissement->type === EtablissementType::Primaire) {
-                throw ValidationException::withMessages([
-                    'data' => [
-                        'La soumission des rapports primaires sera activée après la définition et la validation de leur formulaire.',
-                    ],
-                ]);
-            }
-
             $missingSections = AnnualReportSections::missing(
                 $report->data ?? [],
                 $report->report_type,
@@ -90,9 +82,30 @@ class ProcessAnnualReportAction
                 $report->etablissement->statut,
             );
 
+            if ($missingSections !== []) {
+                throw ValidationException::withMessages([
+                    'data' => [
+                        'Sections manquantes : '.implode(', ', $missingSections).'.',
+                    ],
+                ]);
+            }
+
+            if ($report->etablissement->type === EtablissementType::Primaire) {
+                $submissionErrors = AnnualReportSections::submissionErrors(
+                    $report->data ?? [],
+                    $report->report_type,
+                    $report->etablissement->type,
+                    $report->etablissement->statut,
+                );
+
+                if ($submissionErrors !== []) {
+                    throw ValidationException::withMessages($submissionErrors);
+                }
+            }
+
             if (
-                $missingSections !== []
-                || ! AnnualReportSections::hasValidStructure(
+                $report->etablissement->type !== EtablissementType::Primaire
+                && ! AnnualReportSections::hasValidStructure(
                     $report->data ?? [],
                     $report->report_type,
                     $report->etablissement->type,
@@ -101,7 +114,7 @@ class ProcessAnnualReportAction
             ) {
                 throw ValidationException::withMessages([
                     'data' => [
-                        'Toutes les sections du rapport doivent être présentes sous forme de tableaux.',
+                        'Le rapport est incomplet ou contient des données incohérentes. Vérifiez ses rubriques avant de le soumettre.',
                     ],
                 ]);
             }
