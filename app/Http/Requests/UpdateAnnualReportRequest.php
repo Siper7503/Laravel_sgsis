@@ -63,13 +63,13 @@ class UpdateAnnualReportRequest extends FormRequest
             $annualReport = $this->route('annualReport');
             $data = $this->input('data', []);
 
-            if (
-                $annualReport instanceof AnnualReport
-                && $annualReport->etablissement->type === EtablissementType::Primaire
-                && is_array($data)
-            ) {
-                AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
-                AnnualReportDataValidator::validatePrimaryTimetableSubjects($data, $validator);
+            if ($annualReport instanceof AnnualReport && is_array($data)) {
+                if ($annualReport->etablissement->type === EtablissementType::Primaire) {
+                    AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
+                    AnnualReportDataValidator::validatePrimaryTimetableSubjects($data, $validator);
+                } elseif ($annualReport->etablissement->type === EtablissementType::Secondaire) {
+                    AnnualReportDataValidator::validateSecondaryEdiCounts($data, $validator);
+                }
             }
         }];
     }

@@ -762,6 +762,74 @@ final class AnnualReportDataValidator
     }
 
     /**
+     * Rejects secondary EDI counts that exceed or do not match total enrollment rows.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function validateSecondaryEdiCounts(array $data, Validator $validator): void
+    {
+        $affectedPaths = [
+            'data.effectifs_eleves.post_primaire',
+            'data.effectifs_eleves.secondaire',
+            'data.effectifs_edi.post_primaire',
+            'data.effectifs_edi.secondaire',
+        ];
+
+        if ($validator->errors()->hasAny($affectedPaths)) {
+            return;
+        }
+
+        $enrollmentData = $data['effectifs_eleves'] ?? null;
+        $ediData = $data['effectifs_edi'] ?? null;
+        if (! is_array($enrollmentData) || ! is_array($ediData)) {
+            return;
+        }
+
+        foreach (['post_primaire', 'secondaire'] as $schoolLevelGroup) {
+            $enrollmentByKey = [];
+            foreach ($enrollmentData[$schoolLevelGroup] ?? [] as $enrollmentRow) {
+                if (! is_array($enrollmentRow)) {
+                    continue;
+                }
+
+                $key = self::secondaryEnrollmentKey($schoolLevelGroup, $enrollmentRow);
+                if ($key !== null) {
+                    $enrollmentByKey[$key] = $enrollmentRow;
+                }
+            }
+
+            foreach ($ediData[$schoolLevelGroup] ?? [] as $index => $ediRow) {
+                if (! is_array($ediRow)) {
+                    continue;
+                }
+
+                $key = self::secondaryEnrollmentKey($schoolLevelGroup, $ediRow);
+                if ($key === null || ! isset($enrollmentByKey[$key])) {
+                    $validator->errors()->add(
+                        "data.effectifs_edi.$schoolLevelGroup.$index.niveau",
+                        'Cet effectif EDI doit correspondre à un niveau et à une série présents dans les effectifs généraux.',
+                    );
+
+                    continue;
+                }
+
+                foreach (['filles', 'garcons'] as $gender) {
+                    if (
+                        array_key_exists($gender, $ediRow)
+                        && array_key_exists($gender, $enrollmentByKey[$key])
+                        && (int) $ediRow[$gender] > (int) $enrollmentByKey[$key][$gender]
+                    ) {
+                        $validator->errors()->add(
+                            "data.effectifs_edi.$schoolLevelGroup.$index.$gender",
+                            'L’effectif EDI ne peut pas dépasser l’effectif total du même niveau et de la même série.',
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Rejects duplicate subjects within a class timetable while allowing the same subject in other classes.
      *
      * @param  array<string, mixed>  $data
@@ -889,6 +957,10 @@ final class AnnualReportDataValidator
         }
 
         if (! self::hasValidEdiData($data['effectifs_edi'])) {
+            return false;
+        }
+
+        if (! self::hasSecondaryEdiCountsWithinEnrollment($data['effectifs_eleves'], $data['effectifs_edi'])) {
             return false;
         }
 
@@ -2053,6 +2125,57 @@ final class AnnualReportDataValidator
         }
 
         return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $enrollmentData
+     * @param  array<string, mixed>  $ediData
+     */
+    private static function hasSecondaryEdiCountsWithinEnrollment(array $enrollmentData, array $ediData): bool
+    {
+        foreach (['post_primaire', 'secondaire'] as $schoolLevelGroup) {
+            $enrollmentByKey = [];
+            foreach ($enrollmentData[$schoolLevelGroup] as $enrollmentRow) {
+                $key = self::secondaryEnrollmentKey($schoolLevelGroup, $enrollmentRow);
+                if ($key !== null) {
+                    $enrollmentByKey[$key] = $enrollmentRow;
+                }
+            }
+
+            foreach ($ediData[$schoolLevelGroup] as $ediRow) {
+                $key = self::secondaryEnrollmentKey($schoolLevelGroup, $ediRow);
+                if ($key === null || ! isset($enrollmentByKey[$key])) {
+                    return false;
+                }
+
+                foreach (['filles', 'garcons'] as $gender) {
+                    if ((int) $ediRow[$gender] > (int) $enrollmentByKey[$key][$gender]) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private static function secondaryEnrollmentKey(string $schoolLevelGroup, array $row): ?string
+    {
+        $level = $row['niveau'] ?? null;
+        if (! is_string($level)) {
+            return null;
+        }
+
+        if ($schoolLevelGroup === 'post_primaire') {
+            return $level;
+        }
+
+        $series = $row['serie'] ?? null;
+
+        return is_string($series) ? $level.'|'.$series : null;
     }
 
     /**

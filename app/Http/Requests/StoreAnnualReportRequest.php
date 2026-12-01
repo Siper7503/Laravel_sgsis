@@ -95,9 +95,13 @@ class StoreAnnualReportRequest extends FormRequest
             $etablissement = $this->route('etablissement');
             $data = $this->input('data', []);
 
-            if ($etablissement instanceof Etablissement && $etablissement->type === EtablissementType::Primaire && is_array($data)) {
-                AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
-                AnnualReportDataValidator::validatePrimaryTimetableSubjects($data, $validator);
+            if ($etablissement instanceof Etablissement && is_array($data)) {
+                if ($etablissement->type === EtablissementType::Primaire) {
+                    AnnualReportDataValidator::validatePrimaryEdiCounts($data, $validator);
+                    AnnualReportDataValidator::validatePrimaryTimetableSubjects($data, $validator);
+                } elseif ($etablissement->type === EtablissementType::Secondaire) {
+                    AnnualReportDataValidator::validateSecondaryEdiCounts($data, $validator);
+                }
             }
         }];
     }

@@ -1477,6 +1477,91 @@ class AnnualReportWorkflowTest extends TestCase
         $this->assertDatabaseCount('annual_reports', 0);
     }
 
+    public function test_secondary_draft_rejects_post_primary_edi_above_same_grade_enrollment(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['effectifs_edi']['post_primaire'][0]['filles'] = 53;
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.effectifs_edi.post_primaire.0.filles');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
+    public function test_secondary_draft_rejects_edi_above_enrollment_in_the_same_series(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['effectifs_eleves']['secondaire'][] = [
+            'niveau' => '2nde',
+            'serie' => 'C',
+            'nombre_classes' => 1,
+            'filles' => 100,
+            'garcons' => 100,
+        ];
+        $reportData['effectifs_edi']['secondaire'] = [[
+            'niveau' => '2nde',
+            'serie' => 'A',
+            'filles' => 46,
+            'garcons' => 0,
+        ]];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.effectifs_edi.secondaire.0.filles');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
+    public function test_secondary_draft_update_rejects_edi_above_enrollment(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $reportData['effectifs_edi']['secondaire'][0]['filles'] = 46;
+
+        $this->putJson('/api/annual-reports/'.$reportId, ['data' => $reportData])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.effectifs_edi.secondaire.0.filles');
+
+        $this->assertSame(
+            0,
+            AnnualReport::query()->findOrFail($reportId)->data['effectifs_edi']['secondaire'][0]['filles'],
+        );
+    }
+
     public function test_submission_rejects_duplicate_teaching_discipline_rows_in_one_category(): void
     {
         $agent = User::factory()->create([
