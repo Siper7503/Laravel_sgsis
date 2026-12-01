@@ -12,6 +12,7 @@ use App\UserFunction;
 use App\UserRole;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
@@ -89,23 +90,43 @@ class AnnualReportDeadlineController extends Controller
         $validated = $request->validated();
         $userId = $request->user()->getKey();
         $isSubmissionReopened = filter_var($validated['is_submission_reopened'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $validated['is_submission_reopened'] = $isSubmissionReopened;
 
-        $deadline = AnnualReportDeadline::create([
-            ...$validated,
-            'created_by' => $userId,
-            'updated_by' => $userId,
-            'submission_reopened_at' => $isSubmissionReopened ? now() : null,
-            'submission_reopened_by' => $isSubmissionReopened ? $userId : null,
-        ]);
+        $deadline = DB::transaction(function () use ($validated, $userId, $isSubmissionReopened): AnnualReportDeadline {
+            $deadline = AnnualReportDeadline::create([
+                ...$validated,
+                'created_by' => $userId,
+                'updated_by' => $userId,
+                'submission_reopened_at' => $isSubmissionReopened ? now() : null,
+                'submission_reopened_by' => $isSubmissionReopened ? $userId : null,
+            ]);
+
+            $changes = [];
+            foreach ($this->auditSnapshot($deadline) as $field => $value) {
+                $changes[$field] = ['from' => null, 'to' => $value];
+            }
+
+            $this->recordEvent($deadline, $userId, 'created', $changes);
+
+            return $deadline;
+        });
 
         return response()->json(['data' => $deadline], 201);
     }
 
-    public function show(AnnualReportDeadline $annualReportDeadline): JsonResponse
+    public function show(Request $request, AnnualReportDeadline $annualReportDeadline): JsonResponse
     {
         Gate::authorize('view', $annualReportDeadline);
 
-        return response()->json(['data' => $annualReportDeadline]);
+        $response = ['data' => $annualReportDeadline];
+
+        if (in_array($request->user()?->role, [UserRole::Admin, UserRole::Superadmin], true)) {
+            $response['events'] = $annualReportDeadline->events()
+                ->with('actor:id,name')
+                ->get();
+        }
+
+        return response()->json($response);
     }
 
     public function update(
@@ -123,8 +144,77 @@ class AnnualReportDeadlineController extends Controller
             $validated['submission_reopened_by'] = $isSubmissionReopened ? $userId : null;
         }
 
-        $annualReportDeadline->update($validated);
+        $deadline = DB::transaction(function () use ($annualReportDeadline, $validated, $userId): AnnualReportDeadline {
+            $deadline = AnnualReportDeadline::query()
+                ->lockForUpdate()
+                ->whereKey($annualReportDeadline->getKey())
+                ->firstOrFail();
+            $before = $this->auditSnapshot($deadline);
 
-        return response()->json(['data' => $annualReportDeadline->refresh()]);
+            $deadline->update($validated);
+            $after = $this->auditSnapshot($deadline->refresh());
+            $changes = [];
+
+            foreach ($after as $field => $value) {
+                if ($before[$field] !== $value) {
+                    $changes[$field] = ['from' => $before[$field], 'to' => $value];
+                }
+            }
+
+            if ($changes !== []) {
+                $this->recordEvent($deadline, $userId, $this->eventAction($changes), $changes);
+            }
+
+            return $deadline;
+        });
+
+        return response()->json(['data' => $deadline]);
+    }
+
+    /**
+     * @return array<string, bool|string>
+     */
+    private function auditSnapshot(AnnualReportDeadline $deadline): array
+    {
+        return [
+            'school_year' => $deadline->school_year,
+            'report_type' => $deadline->report_type,
+            'agent_function_scope' => $deadline->agent_function_scope,
+            'due_at' => $deadline->due_at->toIso8601String(),
+            'is_active' => $deadline->is_active,
+            'is_submission_reopened' => $deadline->is_submission_reopened,
+        ];
+    }
+
+    /**
+     * @param  array<string, array{from: bool|string|null, to: bool|string}>  $changes
+     */
+    private function recordEvent(
+        AnnualReportDeadline $deadline,
+        int $actorId,
+        string $action,
+        array $changes,
+    ): void {
+        $deadline->events()->create([
+            'actor_id' => $actorId,
+            'action' => $action,
+            'changes' => $changes,
+        ]);
+    }
+
+    /**
+     * @param  array<string, array{from: bool|string|null, to: bool|string}>  $changes
+     */
+    private function eventAction(array $changes): string
+    {
+        if (isset($changes['is_submission_reopened'])) {
+            return $changes['is_submission_reopened']['to'] ? 'submission_reopened' : 'submission_closed';
+        }
+
+        if (isset($changes['is_active'])) {
+            return $changes['is_active']['to'] ? 'activated' : 'deactivated';
+        }
+
+        return 'updated';
     }
 }

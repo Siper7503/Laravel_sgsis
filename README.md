@@ -49,3 +49,7 @@ Les comptes Admin et Superadmin peuvent programmer une echeance par annee scolai
 La date `due_at` utilise le format `YYYY-MM-DDTHH:mm` et le fuseau de l application (`UTC`, identique a l heure de Ouagadougou). L agent consulte son echeance via `GET /api/annual-report-deadlines/current` avec `school_year` et `report_type`. Un Admin fournit aussi `agent_function_scope`.
 
 Une echeance depassee ferme automatiquement la section de depot : aucun rapport, meme retourne pour correction, ne peut etre soumis apres cette date. Un Admin ou Superadmin peut rouvrir la section avec `is_submission_reopened`; une fois rouverte, toutes les soumissions redeviennent possibles. L etat effectif est consultable dans `GET /api/annual-report-deadlines/current`.
+
+Le depot reste ouvert jusqu a l heure exacte de l echeance incluse ; il ferme ensuite si la section n a pas ete rouverte.
+La reponse de l API expose `is_submission_reopened` et `submission_reopened_at` pour les Admins et les agents concernes. Elle n expose pas l identifiant du compte qui a effectue la reouverture.
+L API conserve aussi un historique immuable des creations, changements d echeance, activations/desactivations et ouvertures/fermetures de section, avec l acteur et les valeurs avant/apres. Cet historique est accessible aux Admins et Superadmins dans le detail de l echeance ; les agents ne le recoivent pas.
