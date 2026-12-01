@@ -151,6 +151,42 @@ class AnnualReportWorkflowTest extends TestCase
         $this->assertDatabaseCount('annual_reports', 0);
     }
 
+    public function test_secondary_sortie_draft_rejects_duplicate_exam_names_case_insensitively(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'report_type' => 'sortie',
+                'school_year' => '2026-2027',
+                'data' => [
+                    'resultats_examens' => [
+                        'examens' => [
+                            [
+                                'examen' => 'BEPC',
+                                'presentes' => ['filles' => 10, 'garcons' => 12],
+                                'admis' => ['filles' => 8, 'garcons' => 9],
+                            ],
+                            [
+                                'examen' => 'bepc',
+                                'presentes' => ['filles' => 2, 'garcons' => 3],
+                                'admis' => ['filles' => 1, 'garcons' => 2],
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.resultats_examens.examens.1.examen');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
     public function test_primary_draft_accepts_only_relevant_preparation_activities(): void
     {
         $agent = User::factory()->create([

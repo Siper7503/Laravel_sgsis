@@ -361,7 +361,9 @@ final class AnnualReportDataValidator
                     'data.resultats_examens' => ['sometimes', 'array:examens'],
                     'data.resultats_examens.examens' => ['sometimes', 'array'],
                     'data.resultats_examens.examens.*' => ['sometimes', 'array:examen,presentes,admis'],
-                    'data.resultats_examens.examens.*.examen' => ['sometimes', 'string', 'in:CEP'],
+                    'data.resultats_examens.examens.*.examen' => [
+                        'sometimes', 'string', 'in:CEP', 'distinct:ignore_case',
+                    ],
                     'data.resultats_examens.examens.*.presentes' => ['sometimes', 'array:filles,garcons'],
                     'data.resultats_examens.examens.*.presentes.filles' => ['sometimes', 'integer', 'min:0'],
                     'data.resultats_examens.examens.*.presentes.garcons' => ['sometimes', 'integer', 'min:0'],
@@ -693,7 +695,9 @@ final class AnnualReportDataValidator
             'data.resultats_examens' => ['sometimes', 'array:examens'],
             'data.resultats_examens.examens' => ['sometimes', 'array'],
             'data.resultats_examens.examens.*' => ['sometimes', 'array:examen,presentes,admis'],
-            'data.resultats_examens.examens.*.examen' => ['sometimes', 'string', 'max:80'],
+            'data.resultats_examens.examens.*.examen' => [
+                'sometimes', 'string', 'max:80', 'distinct:ignore_case',
+            ],
             'data.resultats_examens.examens.*.presentes' => ['sometimes', 'array:filles,garcons'],
             'data.resultats_examens.examens.*.presentes.filles' => ['sometimes', 'integer', 'min:0'],
             'data.resultats_examens.examens.*.presentes.garcons' => ['sometimes', 'integer', 'min:0'],
@@ -2106,6 +2110,7 @@ final class AnnualReportDataValidator
             return false;
         }
 
+        $seenExams = [];
         foreach ($examResults['examens'] as $examResult) {
             if (
                 ! is_array($examResult)
@@ -2115,6 +2120,12 @@ final class AnnualReportDataValidator
             ) {
                 return false;
             }
+
+            $examKey = mb_strtolower(trim($examResult['examen']));
+            if (isset($seenExams[$examKey])) {
+                return false;
+            }
+            $seenExams[$examKey] = true;
 
             foreach (['presentes', 'admis'] as $countType) {
                 $counts = $examResult[$countType] ?? null;

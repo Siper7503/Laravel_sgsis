@@ -52,6 +52,8 @@ La soumission des rapports primaires est autorisée seulement lorsque les six ni
 
 Pour les résultats d’examens de sortie, le rapport distingue le nombre de candidats présentés et le nombre d’admis, ventilés par filles et garçons. Le contrôle métier refuse un nombre d’admis supérieur au nombre de candidats présentés.
 
+Chaque examen ne peut apparaître qu’une fois dans un même rapport, sans distinction entre majuscules et minuscules.
+
 ## Echeances de depot des rapports
 
 Les comptes Admin et Superadmin peuvent programmer une echeance par annee scolaire et par type de rapport (rentree ou sortie). La portee couvre tous les agents (`all_agents`) ou une fonction (`proviseur` ou `directeur_ecole`). Si une echeance specifique et une echeance generale sont actives pour le meme rapport, celle de la fonction est prioritaire. Une echeance peut etre modifiee ou desactivee.
