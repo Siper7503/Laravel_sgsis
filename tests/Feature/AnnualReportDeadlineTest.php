@@ -199,7 +199,7 @@ class AnnualReportDeadlineTest extends TestCase
             ->assertJsonPath('is_submission_open', true);
     }
 
-    public function test_overdue_deadline_also_blocks_a_report_returned_for_correction(): void
+    public function test_overdue_deadline_blocks_a_report_returned_for_correction_if_never_submitted_on_time(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 1)->setTime(18, 0));
         $agent = User::factory()->create([
@@ -222,6 +222,44 @@ class AnnualReportDeadlineTest extends TestCase
             ->postJson('/api/annual-reports/'.$report->id.'/submit')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('deadline');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $report->id,
+            'status' => AnnualReportStatus::ReturnedToAgent->value,
+        ]);
+    }
+
+    public function test_report_submitted_on_time_can_be_resubmitted_after_deadline_when_returned_for_correction(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 1)->setTime(18, 0));
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create([
+            'type' => EtablissementType::Secondaire,
+        ]);
+        $agent->etablissements()->attach($etablissement);
+        AnnualReportDeadline::factory()->create([
+            'school_year' => '2026-2027',
+            'report_type' => 'rentree',
+            'agent_function_scope' => 'proviseur',
+            'due_at' => '2026-12-01 17:00:00',
+        ]);
+        $report = $this->createReport($agent, $etablissement, AnnualReportStatus::ReturnedToAgent);
+        $submissionEvent = $report->events()->create([
+            'actor_id' => $agent->id,
+            'action' => 'submitted_to_dse',
+            'from_status' => AnnualReportStatus::Draft,
+            'to_status' => AnnualReportStatus::SubmittedToDse,
+        ]);
+        $submissionEvent->forceFill(['created_at' => now()->setTime(16, 59)])->save();
+
+        $this->actingAs($agent)
+            ->postJson('/api/annual-reports/'.$report->id.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data')
+            ->assertJsonMissingPath('errors.deadline');
 
         $this->assertDatabaseHas('annual_reports', [
             'id' => $report->id,

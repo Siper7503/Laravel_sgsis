@@ -226,6 +226,7 @@ class ProcessAnnualReportAction
             $deadline !== null
             && now()->greaterThan($deadline->due_at)
             && ! $deadline->is_submission_reopened
+            && ! $this->wasSubmittedBeforeDeadline($report, $deadline)
         ) {
             throw ValidationException::withMessages([
                 'deadline' => [
@@ -233,6 +234,15 @@ class ProcessAnnualReportAction
                 ],
             ]);
         }
+    }
+
+    private function wasSubmittedBeforeDeadline(AnnualReport $report, AnnualReportDeadline $deadline): bool
+    {
+        return $report->status === AnnualReportStatus::ReturnedToAgent
+            && $report->events()
+                ->where('action', 'submitted_to_dse')
+                ->where('created_at', '<=', $deadline->due_at)
+                ->exists();
     }
 
     private function transition(
