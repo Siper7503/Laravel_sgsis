@@ -87,7 +87,17 @@ final class AnnualReportDataValidator
 
     private const PRIMARY_LEVELS = ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'];
 
+    private const SECONDARY_LEVELS = ['6e', '5e', '4e', '3e', '2nde', '1ere', 'tle', 'bac_pro'];
+
     private const SCHOOL_DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+    private const SECONDARY_SCHOOL_PERIODS = [
+        '7h-8h', '8h-9h', '9h-10h', '10h-11h', '11h-12h', '15h-16h', '16h-17h', '17h-18h',
+    ];
+
+    private const TEACHER_STATUSES = [
+        'fonctionnaire', 'contractuel_etablissement', 'stagiaire', 'snd', 'vacataire', 'permanent', 'cooperant', 'autres',
+    ];
 
     private const PRIMARY_SCHOOL_PERIODS = [
         '7h-8h', '8h-9h', '9h-10h', '10h-11h', '11h-12h', '14h-15h', '15h-16h', '16h-17h30',
@@ -253,22 +263,7 @@ final class AnnualReportDataValidator
                 'data.personnels_appui_soutien.autres.*.designation' => ['sometimes', 'string', 'max:120'],
                 'data.personnels_appui_soutien.autres.*.femmes' => ['sometimes', 'integer', 'min:0'],
                 'data.personnels_appui_soutien.autres.*.hommes' => ['sometimes', 'integer', 'min:0'],
-                'data.organes_gestion' => ['sometimes', 'array:instances'],
-                'data.organes_gestion.instances' => ['sometimes', 'array', 'max:50'],
-                'data.organes_gestion.instances.*' => [
-                    'sometimes', 'array:nom,existe,motif_absence,membres',
-                ],
-                'data.organes_gestion.instances.*.nom' => ['sometimes', 'string', 'max:150'],
-                'data.organes_gestion.instances.*.existe' => ['sometimes', 'boolean'],
-                'data.organes_gestion.instances.*.motif_absence' => ['sometimes', 'nullable', 'string', 'max:1000'],
-                'data.organes_gestion.instances.*.membres' => ['sometimes', 'array', 'max:100'],
-                'data.organes_gestion.instances.*.membres.*' => [
-                    'sometimes', 'array:nom_complet,titre,statut,contact',
-                ],
-                'data.organes_gestion.instances.*.membres.*.nom_complet' => ['sometimes', 'string', 'max:200'],
-                'data.organes_gestion.instances.*.membres.*.titre' => ['sometimes', 'string', 'max:150'],
-                'data.organes_gestion.instances.*.membres.*.statut' => ['sometimes', 'string', 'max:120'],
-                'data.organes_gestion.instances.*.membres.*.contact' => ['sometimes', 'string', 'max:100'],
+                ...self::managementBodyDraftRules(),
                 'data.organisation_pedagogique' => ['sometimes', 'array:emplois_du_temps'],
                 'data.organisation_pedagogique.emplois_du_temps' => ['sometimes', 'array', 'max:100'],
                 'data.organisation_pedagogique.emplois_du_temps.*' => [
@@ -406,6 +401,47 @@ final class AnnualReportDataValidator
             'data.effectifs_eleves.infrastructures.salles_abri_precaire' => ['sometimes', 'integer', 'min:0'],
             'data.effectifs_eleves.infrastructures.salles_emprunt' => ['sometimes', 'integer', 'min:0'],
             'data.effectifs_eleves.infrastructures.salles_non_utilisees' => ['sometimes', 'integer', 'min:0'],
+            'data.organisation_pedagogique' => ['sometimes', 'array:emplois_du_temps'],
+            'data.organisation_pedagogique.emplois_du_temps' => ['sometimes', 'array', 'list', 'max:100'],
+            'data.organisation_pedagogique.emplois_du_temps.*' => [
+                'sometimes', 'array:niveau,serie,classe,grille',
+            ],
+            'data.organisation_pedagogique.emplois_du_temps.*.niveau' => [
+                'sometimes', 'string', Rule::in(self::SECONDARY_LEVELS),
+            ],
+            'data.organisation_pedagogique.emplois_du_temps.*.serie' => [
+                'sometimes', 'string', 'in:A,A_prime,C,C_prime,D,D_prime,1,2',
+            ],
+            'data.organisation_pedagogique.emplois_du_temps.*.classe' => ['sometimes', 'string', 'max:100'],
+            'data.organisation_pedagogique.emplois_du_temps.*.grille' => [
+                'sometimes', 'array:'.implode(',', self::SCHOOL_DAYS),
+            ],
+            'data.fiches_professeurs' => ['sometimes', 'array:professeurs'],
+            'data.fiches_professeurs.professeurs' => ['sometimes', 'array', 'list', 'max:500'],
+            'data.fiches_professeurs.professeurs.*' => [
+                'sometimes', 'array:nom_complet,matricule,contact,date_naissance,lieu_naissance,sexe,disciplines_enseignees,titre_capacite,diplome_plus_eleve,date_prise_service_etablissement,date_entree_fonction_publique,reference_autorisation_enseigner,statut,second_etablissement,emploi_du_temps',
+            ],
+            'data.fiches_professeurs.professeurs.*.nom_complet' => ['sometimes', 'string', 'max:200'],
+            'data.fiches_professeurs.professeurs.*.matricule' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'data.fiches_professeurs.professeurs.*.contact' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'data.fiches_professeurs.professeurs.*.date_naissance' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'data.fiches_professeurs.professeurs.*.lieu_naissance' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.fiches_professeurs.professeurs.*.sexe' => ['sometimes', Rule::in(['femme', 'homme'])],
+            'data.fiches_professeurs.professeurs.*.disciplines_enseignees' => ['sometimes', 'array', 'list', 'max:30'],
+            'data.fiches_professeurs.professeurs.*.disciplines_enseignees.*' => ['sometimes', 'string', 'max:120'],
+            'data.fiches_professeurs.professeurs.*.titre_capacite' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.fiches_professeurs.professeurs.*.diplome_plus_eleve' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.fiches_professeurs.professeurs.*.date_prise_service_etablissement' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'data.fiches_professeurs.professeurs.*.date_entree_fonction_publique' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'data.fiches_professeurs.professeurs.*.reference_autorisation_enseigner' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.fiches_professeurs.professeurs.*.statut' => ['sometimes', Rule::in(self::TEACHER_STATUSES)],
+            'data.fiches_professeurs.professeurs.*.second_etablissement' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.fiches_professeurs.professeurs.*.emploi_du_temps' => ['sometimes', 'array:grille,heures_dues,heures_assurees'],
+            'data.fiches_professeurs.professeurs.*.emploi_du_temps.grille' => [
+                'sometimes', 'array:'.implode(',', self::SCHOOL_DAYS),
+            ],
+            'data.fiches_professeurs.professeurs.*.emploi_du_temps.heures_dues' => ['sometimes', 'integer', 'min:0', 'max:60'],
+            'data.fiches_professeurs.professeurs.*.emploi_du_temps.heures_assurees' => ['sometimes', 'integer', 'min:0', 'max:60'],
             'data.effectifs_edi' => ['sometimes', 'array:post_primaire,secondaire'],
             'data.effectifs_edi.post_primaire' => ['sometimes', 'array'],
             'data.effectifs_edi.post_primaire.*' => ['sometimes', 'array:niveau,filles,garcons'],
@@ -464,6 +500,8 @@ final class AnnualReportDataValidator
             'data.personnel_direction.*.*.disciplines_enseignees.*' => ['sometimes', 'string', 'max:100'],
             'data.personnel_direction.*.*.observations' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
+
+        $rules += self::managementBodyDraftRules();
 
         $administrationStatusesByCategory = [
             'public' => self::PUBLIC_ADMINISTRATION_STATUSES,
@@ -528,6 +566,22 @@ final class AnnualReportDataValidator
             'preparation_rentree' => self::PREPARATION_ACTIVITIES,
             'deroulement_rentree' => self::START_OF_YEAR_ACTIVITIES,
         ];
+
+        foreach (self::SCHOOL_DAYS as $day) {
+            $dayPath = "data.organisation_pedagogique.emplois_du_temps.*.grille.$day";
+            $rules[$dayPath] = ['sometimes', 'array:'.implode(',', self::SECONDARY_SCHOOL_PERIODS)];
+
+            foreach (self::SECONDARY_SCHOOL_PERIODS as $period) {
+                $rules["$dayPath.$period"] = ['sometimes', 'nullable', 'string', 'max:120'];
+            }
+
+            $teacherDayPath = "data.fiches_professeurs.professeurs.*.emploi_du_temps.grille.$day";
+            $rules[$teacherDayPath] = ['sometimes', 'array:'.implode(',', self::SECONDARY_SCHOOL_PERIODS)];
+
+            foreach (self::SECONDARY_SCHOOL_PERIODS as $period) {
+                $rules["$teacherDayPath.$period"] = ['sometimes', 'nullable', 'string', 'max:120'];
+            }
+        }
 
         foreach ($activitiesBySection as $section => $activityKeys) {
             $sectionPath = "data.$section";
@@ -824,6 +878,18 @@ final class AnnualReportDataValidator
         }
 
         if (! self::hasValidSupportStaffData($data['personnels_appui_soutien'])) {
+            return false;
+        }
+
+        if (! self::hasValidManagementBodyData($data['organes_gestion'])) {
+            return false;
+        }
+
+        if (! self::hasValidSecondaryTimetables($data['organisation_pedagogique'])) {
+            return false;
+        }
+
+        if (! self::hasValidSecondaryProfessorData($data['fiches_professeurs'])) {
             return false;
         }
 
@@ -1177,6 +1243,262 @@ final class AnnualReportDataValidator
                     || ! self::isNonEmptyString($member['statut'] ?? null, 120)
                     || ! self::isNonEmptyString($member['contact'] ?? null, 100)
                 ) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    private static function managementBodyDraftRules(): array
+    {
+        return [
+            'data.organes_gestion' => ['sometimes', 'array:instances'],
+            'data.organes_gestion.instances' => ['sometimes', 'array', 'max:50'],
+            'data.organes_gestion.instances.*' => [
+                'sometimes', 'array:nom,existe,motif_absence,membres',
+            ],
+            'data.organes_gestion.instances.*.nom' => ['sometimes', 'string', 'max:150'],
+            'data.organes_gestion.instances.*.existe' => ['sometimes', 'boolean'],
+            'data.organes_gestion.instances.*.motif_absence' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'data.organes_gestion.instances.*.membres' => ['sometimes', 'array', 'max:100'],
+            'data.organes_gestion.instances.*.membres.*' => [
+                'sometimes', 'array:nom_complet,titre,statut,contact',
+            ],
+            'data.organes_gestion.instances.*.membres.*.nom_complet' => ['sometimes', 'string', 'max:200'],
+            'data.organes_gestion.instances.*.membres.*.titre' => ['sometimes', 'string', 'max:150'],
+            'data.organes_gestion.instances.*.membres.*.statut' => ['sometimes', 'string', 'max:120'],
+            'data.organes_gestion.instances.*.membres.*.contact' => ['sometimes', 'string', 'max:100'],
+        ];
+    }
+
+    private static function hasValidManagementBodyData(mixed $managementBodies): bool
+    {
+        if ($managementBodies === []) {
+            return true;
+        }
+
+        if (
+            ! is_array($managementBodies)
+            || array_diff(array_keys($managementBodies), ['instances']) !== []
+            || ! is_array($managementBodies['instances'] ?? null)
+            || ! array_is_list($managementBodies['instances'])
+            || count($managementBodies['instances']) > 50
+        ) {
+            return false;
+        }
+
+        foreach ($managementBodies['instances'] as $instance) {
+            if (
+                ! is_array($instance)
+                || array_diff(array_keys($instance), ['nom', 'existe', 'motif_absence', 'membres']) !== []
+                || (isset($instance['nom']) && (! is_string($instance['nom']) || mb_strlen($instance['nom']) > 150))
+                || (isset($instance['existe']) && ! self::isBooleanValue($instance['existe']))
+                || (isset($instance['motif_absence']) && ! self::isNullableText($instance['motif_absence'], 1000))
+            ) {
+                return false;
+            }
+
+            $members = $instance['membres'] ?? [];
+            if (! is_array($members) || ! array_is_list($members) || count($members) > 100) {
+                return false;
+            }
+
+            foreach ($members as $member) {
+                if (
+                    ! is_array($member)
+                    || array_diff(array_keys($member), ['nom_complet', 'titre', 'statut', 'contact']) !== []
+                    || (isset($member['nom_complet']) && (! is_string($member['nom_complet']) || mb_strlen($member['nom_complet']) > 200))
+                    || (isset($member['titre']) && (! is_string($member['titre']) || mb_strlen($member['titre']) > 150))
+                    || (isset($member['statut']) && (! is_string($member['statut']) || mb_strlen($member['statut']) > 120))
+                    || (isset($member['contact']) && (! is_string($member['contact']) || mb_strlen($member['contact']) > 100))
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $organization
+     */
+    private static function hasValidSecondaryTimetables(array $organization): bool
+    {
+        if ($organization === []) {
+            return true;
+        }
+
+        $timetables = $organization['emplois_du_temps'] ?? null;
+
+        if (
+            array_diff(array_keys($organization), ['emplois_du_temps']) !== []
+            || ! is_array($timetables)
+            || ! array_is_list($timetables)
+            || count($timetables) > 100
+        ) {
+            return false;
+        }
+
+        foreach ($timetables as $timetable) {
+            if (
+                ! is_array($timetable)
+                || array_diff(array_keys($timetable), ['niveau', 'serie', 'classe', 'grille']) !== []
+                || (isset($timetable['niveau']) && ! in_array($timetable['niveau'], self::SECONDARY_LEVELS, true))
+                || (isset($timetable['serie']) && ! in_array($timetable['serie'], ['A', 'A_prime', 'C', 'C_prime', 'D', 'D_prime', '1', '2'], true))
+                || (isset($timetable['classe']) && (! is_string($timetable['classe']) || mb_strlen($timetable['classe']) > 100))
+            ) {
+                return false;
+            }
+
+            $grid = $timetable['grille'] ?? [];
+            if (! is_array($grid) || array_diff(array_keys($grid), self::SCHOOL_DAYS) !== []) {
+                return false;
+            }
+
+            foreach ($grid as $periods) {
+                if (! is_array($periods) || array_diff(array_keys($periods), self::SECONDARY_SCHOOL_PERIODS) !== []) {
+                    return false;
+                }
+
+                foreach ($periods as $activity) {
+                    if ($activity !== null && (! is_string($activity) || mb_strlen($activity) > 120)) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $teacherSection
+     */
+    private static function hasValidSecondaryProfessorData(array $teacherSection): bool
+    {
+        if ($teacherSection === []) {
+            return true;
+        }
+
+        $teachers = $teacherSection['professeurs'] ?? null;
+        $allowedTeacherKeys = [
+            'nom_complet', 'matricule', 'contact', 'date_naissance', 'lieu_naissance', 'sexe',
+            'disciplines_enseignees', 'titre_capacite', 'diplome_plus_eleve',
+            'date_prise_service_etablissement', 'date_entree_fonction_publique',
+            'reference_autorisation_enseigner', 'statut', 'second_etablissement', 'emploi_du_temps',
+        ];
+
+        if (
+            array_diff(array_keys($teacherSection), ['professeurs']) !== []
+            || ! is_array($teachers)
+            || ! array_is_list($teachers)
+            || count($teachers) > 500
+        ) {
+            return false;
+        }
+
+        foreach ($teachers as $teacher) {
+            if (! is_array($teacher) || array_diff(array_keys($teacher), $allowedTeacherKeys) !== []) {
+                return false;
+            }
+
+            foreach ([
+                'nom_complet' => 200,
+                'matricule' => 100,
+                'contact' => 100,
+                'lieu_naissance' => 200,
+                'titre_capacite' => 200,
+                'diplome_plus_eleve' => 200,
+                'reference_autorisation_enseigner' => 200,
+                'second_etablissement' => 200,
+            ] as $field => $maximumLength) {
+                if (array_key_exists($field, $teacher) && ! self::isNullableText($teacher[$field], $maximumLength)) {
+                    return false;
+                }
+            }
+
+            foreach (['date_naissance', 'date_prise_service_etablissement', 'date_entree_fonction_publique'] as $dateField) {
+                if (
+                    array_key_exists($dateField, $teacher)
+                    && $teacher[$dateField] !== null
+                    && (! is_string($teacher[$dateField]) || ! self::isValidDate($teacher[$dateField]))
+                ) {
+                    return false;
+                }
+            }
+
+            if (
+                (isset($teacher['sexe']) && ! in_array($teacher['sexe'], ['femme', 'homme'], true))
+                || (isset($teacher['statut']) && ! in_array($teacher['statut'], self::TEACHER_STATUSES, true))
+            ) {
+                return false;
+            }
+
+            if (array_key_exists('disciplines_enseignees', $teacher)) {
+                $disciplines = $teacher['disciplines_enseignees'];
+                if (! is_array($disciplines) || ! array_is_list($disciplines) || count($disciplines) > 30) {
+                    return false;
+                }
+
+                foreach ($disciplines as $discipline) {
+                    if (! is_string($discipline) || mb_strlen($discipline) > 120) {
+                        return false;
+                    }
+                }
+            }
+
+            if (! self::hasValidSecondaryTeacherSchedule($teacher['emploi_du_temps'] ?? [])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function hasValidSecondaryTeacherSchedule(mixed $schedule): bool
+    {
+        if ($schedule === []) {
+            return true;
+        }
+
+        if (
+            ! is_array($schedule)
+            || array_diff(array_keys($schedule), ['grille', 'heures_dues', 'heures_assurees']) !== []
+        ) {
+            return false;
+        }
+
+        foreach (['heures_dues', 'heures_assurees'] as $hoursField) {
+            if (array_key_exists($hoursField, $schedule) && ! self::isNonNegativeInteger($schedule[$hoursField])) {
+                return false;
+            }
+        }
+
+        if (
+            isset($schedule['heures_dues'], $schedule['heures_assurees'])
+            && $schedule['heures_assurees'] > $schedule['heures_dues']
+        ) {
+            return false;
+        }
+
+        $grid = $schedule['grille'] ?? [];
+        if (! is_array($grid) || array_diff(array_keys($grid), self::SCHOOL_DAYS) !== []) {
+            return false;
+        }
+
+        foreach ($grid as $periods) {
+            if (! is_array($periods) || array_diff(array_keys($periods), self::SECONDARY_SCHOOL_PERIODS) !== []) {
+                return false;
+            }
+
+            foreach ($periods as $activity) {
+                if ($activity !== null && (! is_string($activity) || mb_strlen($activity) > 120)) {
                     return false;
                 }
             }

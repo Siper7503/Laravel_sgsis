@@ -348,6 +348,135 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonPath('data.data.organes_gestion.instances.1.existe', false);
     }
 
+    public function test_secondary_draft_rejects_unknown_management_body_fields(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'organes_gestion' => [
+                        'instances' => [[
+                            'nom' => 'Conseil de direction',
+                            'existe' => true,
+                            'champ_inconnu' => 'valeur non prévue',
+                        ]],
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.organes_gestion.instances.0');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
+    public function test_secondary_draft_accepts_documented_class_timetable_periods(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'organisation_pedagogique' => [
+                        'emplois_du_temps' => [[
+                            'niveau' => '6e',
+                            'classe' => '6e A',
+                            'grille' => [
+                                'lundi' => [
+                                    '7h-8h' => 'Français',
+                                    '15h-16h' => 'Mathématiques',
+                                ],
+                            ],
+                        ]],
+                    ],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.organisation_pedagogique.emplois_du_temps.0.grille.lundi.15h-16h', 'Mathématiques');
+    }
+
+    public function test_secondary_draft_rejects_primary_only_timetable_periods(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'organisation_pedagogique' => [
+                        'emplois_du_temps' => [[
+                            'niveau' => '6e',
+                            'classe' => '6e A',
+                            'grille' => ['lundi' => ['14h-15h' => 'Français']],
+                        ]],
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.organisation_pedagogique.emplois_du_temps.0.grille.lundi');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
+    public function test_secondary_draft_accepts_teacher_identity_and_weekly_schedule(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'fiches_professeurs' => [
+                        'professeurs' => [[
+                            'nom_complet' => 'Aminata Sawadogo',
+                            'matricule' => 'ENS-001',
+                            'contact' => '70000000',
+                            'date_naissance' => '1985-04-12',
+                            'lieu_naissance' => 'Ouagadougou',
+                            'sexe' => 'femme',
+                            'disciplines_enseignees' => ['Français'],
+                            'titre_capacite' => 'CAPES',
+                            'diplome_plus_eleve' => 'Master',
+                            'date_prise_service_etablissement' => '2022-10-01',
+                            'date_entree_fonction_publique' => '2015-10-01',
+                            'reference_autorisation_enseigner' => 'AUT-123',
+                            'statut' => 'fonctionnaire',
+                            'second_etablissement' => null,
+                            'emploi_du_temps' => [
+                                'grille' => ['lundi' => ['7h-8h' => 'Français']],
+                                'heures_dues' => 18,
+                                'heures_assurees' => 16,
+                            ],
+                        ]],
+                    ],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.fiches_professeurs.professeurs.0.emploi_du_temps.heures_assurees', 16);
+    }
+
     public function test_primary_draft_rejects_status_inside_report_identification(): void
     {
         $agent = User::factory()->create([

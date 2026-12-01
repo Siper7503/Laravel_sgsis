@@ -26,13 +26,19 @@ Pour les établissements secondaires, le rapport complet exige les activités pr
 
 Pour le primaire, la rubrique « Rentrée pédagogique » comprend également la date effective de début des cours.
 
-### Rubrique IX — Organes de gestion (primaire)
+### Rubrique IX — Organes de gestion
 
-Les brouillons primaires acceptent les instances de gestion déclarées par l’école, sans imposer une liste d’organes dont l’applicabilité n’est pas confirmée. Chaque instance peut indiquer son nom, son existence, le motif de son absence et ses membres (nom complet, titre, statut et contact). Les règles de complétude du secondaire restent distinctes.
+Les brouillons des deux types de structure acceptent les instances de gestion prévues par le formulaire. Chaque instance peut indiquer son nom, son existence, le motif de son absence et ses membres (nom complet, titre, statut et contact). Les mêmes champs et limites de validation s’appliquent au primaire et au secondaire ; la liste d’organes obligatoires n’est pas imposée tant que son applicabilité n’a pas été confirmée.
 
 ### Organisation pédagogique (primaire)
 
 Les brouillons peuvent enregistrer un emploi du temps par classe primaire (CP1 à CM2), du lundi au samedi, sur les créneaux 7h–12h puis 14h–17h30. Les périodes sont 7h–8h, 8h–9h, 9h–10h, 10h–11h, 11h–12h, 14h–15h, 15h–16h et 16h–17h30. Chaque cellule peut contenir une matière ou activité. Les nombres hebdomadaires d’heures dues et assurées sont saisis par classe. La liste des enseignants de la classe par matière peut également être renseignée.
+
+### Organisation pédagogique (secondaire)
+
+Les brouillons peuvent enregistrer un emploi du temps par classe secondaire, du lundi au samedi, sur les créneaux 7h–12h puis 15h–18h. La grille secondaire rejette les créneaux propres au primaire, notamment 14h–15h et 16h–17h30.
+
+Les fiches de professeurs peuvent contenir les informations d’identification, le statut, les disciplines enseignées et un emploi du temps hebdomadaire avec les mêmes jours et créneaux secondaires. Les heures dues et assurées sont saisies séparément ; les champs sont contrôlés et bornés par le backend.
 
 ### Difficultés et solutions
 
