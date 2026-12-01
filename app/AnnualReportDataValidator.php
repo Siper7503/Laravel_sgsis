@@ -528,6 +528,7 @@ final class AnnualReportDataValidator
         ];
 
         $rules += self::managementBodyDraftRules();
+        $rules += self::stateAssignmentDraftRules($etablissementStatus);
 
         $administrationStatusesByCategory = [
             'public' => self::PUBLIC_ADMINISTRATION_STATUSES,
@@ -908,6 +909,10 @@ final class AnnualReportDataValidator
         }
 
         if (! self::hasValidManagementBodyData($data['organes_gestion'])) {
+            return false;
+        }
+
+        if (! self::hasValidSecondaryStateAssignments($data['affectations_etat'], $etablissementStatus)) {
             return false;
         }
 
@@ -1308,6 +1313,176 @@ final class AnnualReportDataValidator
             'data.organes_gestion.instances.*.membres.*.statut' => ['sometimes', 'string', 'max:120'],
             'data.organes_gestion.instances.*.membres.*.contact' => ['sometimes', 'string', 'max:100'],
         ];
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    private static function stateAssignmentDraftRules(?string $etablissementStatus): array
+    {
+        $allowedScope = match ($etablissementStatus) {
+            'public' => 'public',
+            'prive' => 'prive',
+            default => 'public,prive',
+        };
+
+        $rules = [
+            'data.affectations_etat' => ['sometimes', "array:$allowedScope"],
+        ];
+
+        if ($etablissementStatus !== 'prive') {
+            $rules += [
+                'data.affectations_etat.public' => ['sometimes', 'array:admissions'],
+                'data.affectations_etat.public.admissions' => ['sometimes', 'array', 'list', 'max:3'],
+                'data.affectations_etat.public.admissions.*' => [
+                    'sometimes', 'array:examen,affectes_commission,recus_transfert,presents_15_novembre',
+                ],
+                'data.affectations_etat.public.admissions.*.examen' => [
+                    'sometimes', 'string', 'in:entree_6e,entree_2nde,entree_1ere_bac_pro',
+                ],
+                'data.affectations_etat.public.admissions.*.affectes_commission' => ['sometimes', 'integer', 'min:0'],
+                'data.affectations_etat.public.admissions.*.recus_transfert' => ['sometimes', 'integer', 'min:0'],
+                'data.affectations_etat.public.admissions.*.presents_15_novembre' => ['sometimes', 'integer', 'min:0'],
+            ];
+        }
+
+        if ($etablissementStatus !== 'public') {
+            $rules += [
+                'data.affectations_etat.prive' => ['sometimes', 'array:post_primaire,secondaire'],
+                'data.affectations_etat.prive.post_primaire' => ['sometimes', 'array', 'list', 'max:4'],
+                'data.affectations_etat.prive.post_primaire.*' => ['sometimes', 'array:niveau,anciens,nouveaux'],
+                'data.affectations_etat.prive.post_primaire.*.niveau' => ['sometimes', 'string', 'in:6e,5e,4e,3e'],
+                'data.affectations_etat.prive.secondaire' => ['sometimes', 'array', 'list', 'max:11'],
+                'data.affectations_etat.prive.secondaire.*' => ['sometimes', 'array:niveau,serie,anciens,nouveaux'],
+                'data.affectations_etat.prive.secondaire.*.niveau' => ['sometimes', 'string', 'in:2nde,1ere,tle'],
+                'data.affectations_etat.prive.secondaire.*.serie' => [
+                    'sometimes', 'string', 'in:A,C,D',
+                ],
+            ];
+
+            foreach (['post_primaire', 'secondaire'] as $levelGroup) {
+                foreach (['anciens', 'nouveaux'] as $studentCategory) {
+                    $countsPath = "data.affectations_etat.prive.$levelGroup.*.$studentCategory";
+                    $rules[$countsPath] = ['sometimes', 'array:filles,garcons'];
+                    $rules["$countsPath.filles"] = ['sometimes', 'integer', 'min:0'];
+                    $rules["$countsPath.garcons"] = ['sometimes', 'integer', 'min:0'];
+                }
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     */
+    private static function hasValidSecondaryStateAssignments(array $assignments, string $etablissementStatus): bool
+    {
+        if ($assignments === []) {
+            return true;
+        }
+
+        if ($etablissementStatus === 'public') {
+            if (array_diff(array_keys($assignments), ['public']) !== []) {
+                return false;
+            }
+
+            $publicAssignments = $assignments['public'] ?? null;
+            $admissions = is_array($publicAssignments) ? ($publicAssignments['admissions'] ?? null) : null;
+
+            if (
+                ! is_array($publicAssignments)
+                || array_diff(array_keys($publicAssignments), ['admissions']) !== []
+                || ! is_array($admissions)
+                || ! array_is_list($admissions)
+                || count($admissions) > 3
+            ) {
+                return false;
+            }
+
+            $seenExams = [];
+            foreach ($admissions as $admission) {
+                $exam = is_array($admission) ? ($admission['examen'] ?? null) : null;
+                if (
+                    ! is_array($admission)
+                    || array_diff(array_keys($admission), ['examen', 'affectes_commission', 'recus_transfert', 'presents_15_novembre']) !== []
+                    || ! in_array($exam, ['entree_6e', 'entree_2nde', 'entree_1ere_bac_pro'], true)
+                    || isset($seenExams[$exam])
+                ) {
+                    return false;
+                }
+
+                $seenExams[$exam] = true;
+                foreach (['affectes_commission', 'recus_transfert', 'presents_15_novembre'] as $countField) {
+                    if (array_key_exists($countField, $admission) && ! self::isNonNegativeInteger($admission[$countField])) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        if ($etablissementStatus !== 'prive' || array_diff(array_keys($assignments), ['prive']) !== []) {
+            return false;
+        }
+
+        $privateAssignments = $assignments['prive'] ?? null;
+        if (
+            ! is_array($privateAssignments)
+            || array_diff(array_keys($privateAssignments), ['post_primaire', 'secondaire']) !== []
+        ) {
+            return false;
+        }
+
+        foreach (['post_primaire', 'secondaire'] as $levelGroup) {
+            $rows = $privateAssignments[$levelGroup] ?? [];
+            if (! is_array($rows) || ! array_is_list($rows) || count($rows) > ($levelGroup === 'post_primaire' ? 4 : 11)) {
+                return false;
+            }
+
+            $seenLevels = [];
+            foreach ($rows as $row) {
+                $level = is_array($row) ? ($row['niveau'] ?? null) : null;
+                $allowedLevels = $levelGroup === 'post_primaire' ? ['6e', '5e', '4e', '3e'] : ['2nde', '1ere', 'tle'];
+                $allowedKeys = $levelGroup === 'post_primaire'
+                    ? ['niveau', 'anciens', 'nouveaux']
+                    : ['niveau', 'serie', 'anciens', 'nouveaux'];
+                if (
+                    ! is_array($row)
+                    || array_diff(array_keys($row), $allowedKeys) !== []
+                    || ! in_array($level, $allowedLevels, true)
+                ) {
+                    return false;
+                }
+
+                $series = $row['serie'] ?? null;
+                if ($levelGroup === 'secondaire') {
+                    $allowedSeries = match ($level) {
+                        '2nde', '1ere' => ['A', 'C'],
+                        'tle' => ['A', 'C', 'D'],
+                        default => [],
+                    };
+                    if (! in_array($series, $allowedSeries, true)) {
+                        return false;
+                    }
+                }
+
+                $key = $levelGroup === 'post_primaire' ? $level : $level.'-'.$series;
+                if (isset($seenLevels[$key])) {
+                    return false;
+                }
+                $seenLevels[$key] = true;
+
+                foreach (['anciens', 'nouveaux'] as $studentCategory) {
+                    if (array_key_exists($studentCategory, $row) && ! self::hasValidGenderCounts($row[$studentCategory])) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
     }
 
     private static function hasValidManagementBodyData(mixed $managementBodies): bool

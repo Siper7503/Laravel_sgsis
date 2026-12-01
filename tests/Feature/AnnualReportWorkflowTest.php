@@ -546,6 +546,102 @@ class AnnualReportWorkflowTest extends TestCase
         $this->assertDatabaseCount('annual_reports', 0);
     }
 
+    public function test_public_secondary_draft_accepts_state_assigned_admissions(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create([
+            'type' => 'secondaire',
+            'statut' => 'public',
+        ]);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'affectations_etat' => [
+                        'public' => [
+                            'admissions' => [[
+                                'examen' => 'entree_6e',
+                                'affectes_commission' => 42,
+                                'recus_transfert' => 5,
+                                'presents_15_novembre' => 44,
+                            ]],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.affectations_etat.public.admissions.0.affectes_commission', 42);
+    }
+
+    public function test_private_secondary_draft_accepts_state_assignments_by_level_series_and_gender(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create([
+            'type' => 'secondaire',
+            'statut' => 'prive',
+        ]);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'affectations_etat' => [
+                        'prive' => [
+                            'post_primaire' => [[
+                                'niveau' => '6e',
+                                'anciens' => ['filles' => 2, 'garcons' => 3],
+                                'nouveaux' => ['filles' => 12, 'garcons' => 15],
+                            ]],
+                            'secondaire' => [[
+                                'niveau' => '2nde',
+                                'serie' => 'A',
+                                'anciens' => ['filles' => 1, 'garcons' => 2],
+                                'nouveaux' => ['filles' => 10, 'garcons' => 13],
+                            ]],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.affectations_etat.prive.secondaire.0.anciens.filles', 1);
+    }
+
+    public function test_public_secondary_draft_rejects_private_state_assignment_shape(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create([
+            'type' => 'secondaire',
+            'statut' => 'public',
+        ]);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'affectations_etat' => [
+                        'prive' => ['post_primaire' => []],
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.affectations_etat');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
     public function test_primary_draft_rejects_status_inside_report_identification(): void
     {
         $agent = User::factory()->create([

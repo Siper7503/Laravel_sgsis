@@ -42,6 +42,8 @@ Les fiches de professeurs peuvent contenir les informations d’identification, 
 
 Les professeurs principaux sont reliés à leur classe, les matières spécifiques sont saisies sous forme de liste, et la rubrique des cours du soir couvre son existence, ses références, son organisateur, son responsable et les effectifs par niveau, série et sexe.
 
+Les affectations d’élèves par l’État ont un format différent selon le statut de l’établissement secondaire. Pour le public, les nouveaux élèves sont dénombrés par type d’admission et mode d’affectation. Pour le privé, les effectifs anciens et nouveaux sont ventilés par niveau, série et sexe. Les totaux restent calculables à partir de ces nombres de base afin d’éviter les écarts de saisie.
+
 ### Difficultés et solutions
 
 Les brouillons primaires peuvent décrire les difficultés et solutions envisagées par domaine (pédagogique, ressources humaines, financier, matières d’œuvre, infrastructures et équipements), ainsi qu’ajouter un domaine libre.
