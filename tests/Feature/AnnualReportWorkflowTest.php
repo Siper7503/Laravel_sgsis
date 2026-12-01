@@ -477,6 +477,75 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonPath('data.data.fiches_professeurs.professeurs.0.emploi_du_temps.heures_assurees', 16);
     }
 
+    public function test_secondary_draft_accepts_head_teachers_specific_subjects_and_evening_courses(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'professeurs_principaux' => [
+                        'professeurs' => [['classe' => '6e A', 'nom_complet' => 'Issa Kaboré']],
+                    ],
+                    'matieres_specifiques' => ['matieres' => ['Informatique', 'Musique']],
+                    'cours_soir' => [
+                        'existe' => true,
+                        'annee_ouverture' => 2024,
+                        'reference' => 'DEC-2024-001',
+                        'organisateur' => 'association',
+                        'denomination' => 'Cours du soir du lycée',
+                        'directeur_nom_complet' => 'Mariam Traoré',
+                        'directeur_contact' => '70112233',
+                        'effectifs' => [[
+                            'niveau' => '2nde',
+                            'serie' => 'A',
+                            'nombre_classes' => 2,
+                            'filles' => 18,
+                            'garcons' => 22,
+                        ]],
+                    ],
+                ],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.professeurs_principaux.professeurs.0.classe', '6e A')
+            ->assertJsonPath('data.data.cours_soir.effectifs.0.filles', 18);
+    }
+
+    public function test_secondary_draft_rejects_negative_evening_course_enrollment(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => [
+                    'cours_soir' => [
+                        'effectifs' => [[
+                            'niveau' => '2nde',
+                            'nombre_classes' => 1,
+                            'filles' => -1,
+                            'garcons' => 2,
+                        ]],
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.cours_soir.effectifs.0.filles');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
     public function test_primary_draft_rejects_status_inside_report_identification(): void
     {
         $agent = User::factory()->create([

@@ -40,6 +40,8 @@ Les brouillons peuvent enregistrer un emploi du temps par classe secondaire, du 
 
 Les fiches de professeurs peuvent contenir les informations d’identification, le statut, les disciplines enseignées et un emploi du temps hebdomadaire avec les mêmes jours et créneaux secondaires. Les heures dues et assurées sont saisies séparément ; les champs sont contrôlés et bornés par le backend.
 
+Les professeurs principaux sont reliés à leur classe, les matières spécifiques sont saisies sous forme de liste, et la rubrique des cours du soir couvre son existence, ses références, son organisateur, son responsable et les effectifs par niveau, série et sexe.
+
 ### Difficultés et solutions
 
 Les brouillons primaires peuvent décrire les difficultés et solutions envisagées par domaine (pédagogique, ressources humaines, financier, matières d’œuvre, infrastructures et équipements), ainsi qu’ajouter un domaine libre.

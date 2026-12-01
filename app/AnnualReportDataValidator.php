@@ -442,6 +442,32 @@ final class AnnualReportDataValidator
             ],
             'data.fiches_professeurs.professeurs.*.emploi_du_temps.heures_dues' => ['sometimes', 'integer', 'min:0', 'max:60'],
             'data.fiches_professeurs.professeurs.*.emploi_du_temps.heures_assurees' => ['sometimes', 'integer', 'min:0', 'max:60'],
+            'data.professeurs_principaux' => ['sometimes', 'array:professeurs'],
+            'data.professeurs_principaux.professeurs' => ['sometimes', 'array', 'list', 'max:100'],
+            'data.professeurs_principaux.professeurs.*' => ['sometimes', 'array:classe,nom_complet'],
+            'data.professeurs_principaux.professeurs.*.classe' => ['sometimes', 'string', 'max:100'],
+            'data.professeurs_principaux.professeurs.*.nom_complet' => ['sometimes', 'string', 'max:200'],
+            'data.matieres_specifiques' => ['sometimes', 'array:matieres'],
+            'data.matieres_specifiques.matieres' => ['sometimes', 'array', 'list', 'max:100'],
+            'data.matieres_specifiques.matieres.*' => ['sometimes', 'string', 'max:150'],
+            'data.cours_soir' => [
+                'sometimes', 'array:existe,annee_ouverture,reference,organisateur,autre_organisateur,denomination,directeur_nom_complet,directeur_contact,effectifs',
+            ],
+            'data.cours_soir.existe' => ['sometimes', 'boolean'],
+            'data.cours_soir.annee_ouverture' => ['sometimes', 'nullable', 'integer', 'min:1900', 'max:2100'],
+            'data.cours_soir.reference' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.cours_soir.organisateur' => ['sometimes', Rule::in(['syndicat', 'association', 'fondateur', 'autres'])],
+            'data.cours_soir.autre_organisateur' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.cours_soir.denomination' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.cours_soir.directeur_nom_complet' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.cours_soir.directeur_contact' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'data.cours_soir.effectifs' => ['sometimes', 'array', 'list', 'max:100'],
+            'data.cours_soir.effectifs.*' => ['sometimes', 'array:niveau,serie,nombre_classes,filles,garcons'],
+            'data.cours_soir.effectifs.*.niveau' => ['sometimes', 'string', Rule::in(self::SECONDARY_LEVELS)],
+            'data.cours_soir.effectifs.*.serie' => ['sometimes', 'nullable', 'string', 'in:A,A_prime,C,C_prime,D,D_prime,1,2'],
+            'data.cours_soir.effectifs.*.nombre_classes' => ['sometimes', 'integer', 'min:0'],
+            'data.cours_soir.effectifs.*.filles' => ['sometimes', 'integer', 'min:0'],
+            'data.cours_soir.effectifs.*.garcons' => ['sometimes', 'integer', 'min:0'],
             'data.effectifs_edi' => ['sometimes', 'array:post_primaire,secondaire'],
             'data.effectifs_edi.post_primaire' => ['sometimes', 'array'],
             'data.effectifs_edi.post_primaire.*' => ['sometimes', 'array:niveau,filles,garcons'],
@@ -890,6 +916,14 @@ final class AnnualReportDataValidator
         }
 
         if (! self::hasValidSecondaryProfessorData($data['fiches_professeurs'])) {
+            return false;
+        }
+
+        if (! self::hasValidSecondaryAncillarySections(
+            $data['professeurs_principaux'],
+            $data['matieres_specifiques'],
+            $data['cours_soir'],
+        )) {
             return false;
         }
 
@@ -1499,6 +1533,134 @@ final class AnnualReportDataValidator
 
             foreach ($periods as $activity) {
                 if ($activity !== null && (! is_string($activity) || mb_strlen($activity) > 120)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $headTeachers
+     * @param  array<string, mixed>  $specificSubjects
+     * @param  array<string, mixed>  $eveningCourses
+     */
+    private static function hasValidSecondaryAncillarySections(
+        array $headTeachers,
+        array $specificSubjects,
+        array $eveningCourses,
+    ): bool {
+        if ($headTeachers !== []) {
+            $teachers = $headTeachers['professeurs'] ?? null;
+            if (
+                array_diff(array_keys($headTeachers), ['professeurs']) !== []
+                || ! is_array($teachers)
+                || ! array_is_list($teachers)
+                || count($teachers) > 100
+            ) {
+                return false;
+            }
+
+            foreach ($teachers as $teacher) {
+                if (
+                    ! is_array($teacher)
+                    || array_diff(array_keys($teacher), ['classe', 'nom_complet']) !== []
+                    || (isset($teacher['classe']) && (! is_string($teacher['classe']) || mb_strlen($teacher['classe']) > 100))
+                    || (isset($teacher['nom_complet']) && (! is_string($teacher['nom_complet']) || mb_strlen($teacher['nom_complet']) > 200))
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        if ($specificSubjects !== []) {
+            $subjects = $specificSubjects['matieres'] ?? null;
+            if (
+                array_diff(array_keys($specificSubjects), ['matieres']) !== []
+                || ! is_array($subjects)
+                || ! array_is_list($subjects)
+                || count($subjects) > 100
+            ) {
+                return false;
+            }
+
+            foreach ($subjects as $subject) {
+                if (! is_string($subject) || mb_strlen($subject) > 150) {
+                    return false;
+                }
+            }
+        }
+
+        return self::hasValidEveningCourseData($eveningCourses);
+    }
+
+    /**
+     * @param  array<string, mixed>  $eveningCourses
+     */
+    private static function hasValidEveningCourseData(array $eveningCourses): bool
+    {
+        if ($eveningCourses === []) {
+            return true;
+        }
+
+        $allowedKeys = [
+            'existe', 'annee_ouverture', 'reference', 'organisateur', 'autre_organisateur',
+            'denomination', 'directeur_nom_complet', 'directeur_contact', 'effectifs',
+        ];
+
+        if (array_diff(array_keys($eveningCourses), $allowedKeys) !== []) {
+            return false;
+        }
+
+        if (isset($eveningCourses['existe']) && ! self::isBooleanValue($eveningCourses['existe'])) {
+            return false;
+        }
+
+        if (isset($eveningCourses['annee_ouverture']) && (
+            ! self::isNonNegativeInteger($eveningCourses['annee_ouverture'])
+            || $eveningCourses['annee_ouverture'] < 1900
+            || $eveningCourses['annee_ouverture'] > 2100
+        )) {
+            return false;
+        }
+
+        foreach ([
+            'reference' => 200,
+            'autre_organisateur' => 200,
+            'denomination' => 200,
+            'directeur_nom_complet' => 200,
+            'directeur_contact' => 100,
+        ] as $field => $maximumLength) {
+            if (array_key_exists($field, $eveningCourses) && ! self::isNullableText($eveningCourses[$field], $maximumLength)) {
+                return false;
+            }
+        }
+
+        if (
+            isset($eveningCourses['organisateur'])
+            && ! in_array($eveningCourses['organisateur'], ['syndicat', 'association', 'fondateur', 'autres'], true)
+        ) {
+            return false;
+        }
+
+        $enrollmentRows = $eveningCourses['effectifs'] ?? [];
+        if (! is_array($enrollmentRows) || ! array_is_list($enrollmentRows) || count($enrollmentRows) > 100) {
+            return false;
+        }
+
+        foreach ($enrollmentRows as $enrollment) {
+            if (
+                ! is_array($enrollment)
+                || array_diff(array_keys($enrollment), ['niveau', 'serie', 'nombre_classes', 'filles', 'garcons']) !== []
+                || (isset($enrollment['niveau']) && ! in_array($enrollment['niveau'], self::SECONDARY_LEVELS, true))
+                || (isset($enrollment['serie']) && ! in_array($enrollment['serie'], ['A', 'A_prime', 'C', 'C_prime', 'D', 'D_prime', '1', '2'], true))
+            ) {
+                return false;
+            }
+
+            foreach (['nombre_classes', 'filles', 'garcons'] as $countField) {
+                if (array_key_exists($countField, $enrollment) && ! self::isNonNegativeInteger($enrollment[$countField])) {
                     return false;
                 }
             }
