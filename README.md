@@ -14,6 +14,8 @@ Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suiven
 
 Les établissements portent un statut public ou privé, défini par l’administration. Les fiches historiques peuvent rester sans statut jusqu’à leur mise à jour. La rubrique financière du rapport annuel est disponible uniquement pour un établissement public (primaire ou secondaire) et compare l’exercice précédent aux prévisions de l’exercice en cours.
 
+Pour les rapports secondaires, la soumission exige le code administratif et une localisation avec région, province, commune, arrondissement et secteur ou village. Les autres champs du formulaire (distance, boîte postale, rue et contacts) sont enregistrés s’ils sont renseignés et contrôlés selon leur type. Le profil général exige au moins un type d’enseignement parmi laïc, franco-arabe, catholique, protestant ou islamique. Chaque type porte ses propres choix de polyvalence et, pour un établissement privé, de conventionnement, conformément au tableau du formulaire. Le statut public ou privé reste celui de la fiche établissement.
+
 Les effectifs d’élèves déplacés internes (EDI) sont saisis par niveau et par filles/garçons. Pour le secondaire, ils sont aussi rapprochés de la série. Un effectif EDI doit correspondre à une ligne d’effectifs généraux et ne peut pas dépasser le nombre d’élèves du même niveau (et de la même série au secondaire).
 
 Les brouillons primaires valident aussi les partenariats (type, partenaire, domaines d’action, date, responsable et contact) ainsi que l’organisation propre de l’école (devise, charte, règlement intérieur spécifique et projet d’établissement).
@@ -28,7 +30,7 @@ Pour le primaire, la rubrique « Rentrée pédagogique » comprend également la
 
 ### Rubrique IX — Organes de gestion
 
-Les brouillons des deux types de structure acceptent les instances de gestion prévues par le formulaire. Chaque instance peut indiquer son nom, son existence, le motif de son absence et ses membres (nom complet, titre, statut et contact). Les mêmes champs et limites de validation s’appliquent au primaire et au secondaire ; la liste d’organes obligatoires n’est pas imposée tant que son applicabilité n’a pas été confirmée.
+Les brouillons des deux types de structure acceptent les instances de gestion prévues par le formulaire. Pour soumettre un rapport secondaire, les huit instances de la rubrique IX doivent chacune indiquer Oui ou Non ; toute réponse Non exige un motif. Les compositions des rubriques X et XI sont enregistrées séparément : une structure porte la catégorie `statutaire` ou `autre`, son nom et ses membres (nom complet, titre, statut, contact). Une structure déclarée doit avoir au moins un membre complet. La présence d’une structure dans cette liste n’est pas encore imposée à la soumission.
 
 ### Organisation pédagogique (primaire)
 
@@ -41,6 +43,8 @@ Les brouillons peuvent enregistrer un emploi du temps par classe secondaire, du 
 Les fiches de professeurs peuvent contenir les informations d’identification, le statut, les disciplines enseignées et un emploi du temps hebdomadaire avec les mêmes jours et créneaux secondaires. Les heures dues et assurées sont saisies séparément ; les champs sont contrôlés et bornés par le backend.
 
 Les professeurs principaux sont reliés à leur classe, les matières spécifiques sont saisies sous forme de liste, et la rubrique des cours du soir couvre son existence, ses références, son organisateur, son responsable et les effectifs par niveau, série et sexe.
+
+La soumission d'un rapport secondaire exige un emploi du temps renseigné pour chaque classe déclarée dans les effectifs, avec correspondance du niveau et, au secondaire, de la série. Les brouillons peuvent rester incomplets.
 
 Les affectations d’élèves par l’État ont un format différent selon le statut de l’établissement secondaire. Pour le public, les nouveaux élèves sont dénombrés par type d’admission et mode d’affectation. Pour le privé, les effectifs anciens et nouveaux sont ventilés par niveau, série et sexe. Les totaux restent calculables à partir de ces nombres de base afin d’éviter les écarts de saisie.
 

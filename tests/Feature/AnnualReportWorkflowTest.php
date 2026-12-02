@@ -279,6 +279,286 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonPath('data.status', 'submitted_to_dse');
     }
 
+    public function test_secondary_report_cannot_be_submitted_without_a_timetable_for_every_class(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        array_pop($reportData['organisation_pedagogique']['emplois_du_temps']);
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+        $this->assertDatabaseCount('annual_report_events', 1);
+    }
+
+    public function test_secondary_report_timetable_must_match_its_enrollment_series(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['organisation_pedagogique']['emplois_du_temps'][4]['serie'] = 'C';
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_report_cannot_be_submitted_with_an_empty_class_timetable(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['organisation_pedagogique']['emplois_du_temps'][0]['grille'] = [];
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_report_requires_all_eight_governance_instance_answers(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        array_pop($reportData['organes_gestion']['instances']);
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_report_requires_a_reason_when_a_governance_instance_does_not_exist(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        unset($reportData['organes_gestion']['instances'][1]['motif_absence']);
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_report_rejects_a_structure_composition_with_an_incomplete_member(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        unset($reportData['organes_gestion']['structures'][0]['membres'][0]['contact']);
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_report_requires_identification_and_general_information_to_be_submitted(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['identification'] = [];
+        $reportData['informations_generales'] = [];
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_report_requires_geographic_localization_to_be_submitted(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['localisation'] = [];
+
+        $reportId = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data');
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportId,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_secondary_draft_rejects_unknown_identification_fields(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        $reportData['identification']['unexpected'] = 'Valeur non prévue';
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.identification');
+    }
+
+    public function test_private_secondary_draft_records_its_teaching_profile_per_teaching_type(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire', 'statut' => 'prive']);
+        $agent->etablissements()->attach($etablissement);
+        $reportData = $this->completeReportData();
+        unset($reportData['situation_financiere']);
+        $reportData['informations_generales'] = [
+            'types_enseignement' => [
+                ['type' => 'laic', 'polyvalent' => true, 'conventionne' => false],
+                ['type' => 'franco_arabe', 'polyvalent' => false, 'conventionne' => true],
+            ],
+        ];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.informations_generales.types_enseignement.1.conventionne', true);
+    }
+
     public function test_primary_sortie_cannot_be_submitted_without_cep_results(): void
     {
         $agent = User::factory()->create([
@@ -405,6 +685,34 @@ class AnnualReportWorkflowTest extends TestCase
                         ]],
                     ],
                 ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('data.organes_gestion.instances.0');
+
+        $this->assertDatabaseCount('annual_reports', 0);
+    }
+
+    public function test_secondary_draft_keeps_management_instance_presence_separate_from_structure_members(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $reportData = $this->completeReportData();
+        $reportData['organes_gestion']['instances'][0]['membres'] = [[
+            'nom_complet' => 'Aminata Sawadogo',
+            'titre' => 'Présidente',
+            'statut' => 'Membre',
+            'contact' => '70000000',
+        ]];
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $reportData,
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data.organes_gestion.instances.0');
@@ -1713,6 +2021,25 @@ class AnnualReportWorkflowTest extends TestCase
         $this->assertDatabaseCount('annual_report_events', 1);
     }
 
+    public function test_secondary_draft_accepts_compositions_for_statutory_and_other_structures(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+        $agent->etablissements()->attach($etablissement);
+
+        $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $this->completeReportData(),
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.data.organes_gestion.structures.0.categorie', 'statutaire')
+            ->assertJsonPath('data.data.organes_gestion.structures.1.nom', 'Bureau animation sportive');
+    }
+
     public function test_report_moves_through_dse_and_dgss_reviews_and_becomes_read_only(): void
     {
         $agent = User::factory()->create([
@@ -1853,6 +2180,19 @@ class AnnualReportWorkflowTest extends TestCase
     {
         $data = array_fill_keys(AnnualReportSections::keysForType($reportType), []);
         $data['identification'] = ['administrative_code' => 'ETB-001'];
+        $data['localisation'] = [
+            'region' => 'Centre',
+            'province' => 'Kadiogo',
+            'commune' => 'Ouagadougou',
+            'arrondissement' => '1',
+            'secteur' => '1',
+        ];
+        $data['informations_generales'] = [
+            'types_enseignement' => [[
+                'type' => 'laic',
+                'polyvalent' => false,
+            ]],
+        ];
         $data['effectifs_eleves'] = [
             'post_primaire' => [
                 [
@@ -1883,6 +2223,59 @@ class AnnualReportWorkflowTest extends TestCase
             ],
             'secondaire' => [
                 ['niveau' => '2nde', 'serie' => 'A', 'filles' => 0, 'garcons' => 0],
+            ],
+        ];
+        $data['organisation_pedagogique'] = ['emplois_du_temps' => []];
+        foreach ([
+            ['niveau' => '3e', 'serie' => null, 'nombre_classes' => 4],
+            ['niveau' => '2nde', 'serie' => 'A', 'nombre_classes' => 2],
+        ] as $level) {
+            for ($classNumber = 1; $classNumber <= $level['nombre_classes']; $classNumber++) {
+                $timetable = [
+                    'niveau' => $level['niveau'],
+                    'classe' => $level['niveau'].' '.$classNumber,
+                    'grille' => ['lundi' => ['7h-8h' => 'Cours']],
+                ];
+
+                if ($level['serie'] !== null) {
+                    $timetable['serie'] = $level['serie'];
+                }
+
+                $data['organisation_pedagogique']['emplois_du_temps'][] = $timetable;
+            }
+        }
+        $data['organes_gestion'] = [
+            'instances' => [
+                ['nom' => 'Conseil de gestion', 'existe' => true],
+                ['nom' => 'Conseil de direction', 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+                ['nom' => "Conseil d'etablissement", 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+                ['nom' => 'Conseil des prof.', 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+                ['nom' => 'Conseil de discipline', 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+                ['nom' => "Conseils d'enseignement", 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+                ['nom' => 'Conseils de classe', 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+                ['nom' => 'Commission RCE', 'existe' => false, 'motif_absence' => 'Instance non constituee'],
+            ],
+            'structures' => [
+                [
+                    'categorie' => 'statutaire',
+                    'nom' => 'Conseil de gestion',
+                    'membres' => [[
+                        'nom_complet' => 'Aminata Sawadogo',
+                        'titre' => 'Presidente',
+                        'statut' => 'Membre',
+                        'contact' => '70000000',
+                    ]],
+                ],
+                [
+                    'categorie' => 'autre',
+                    'nom' => 'Bureau animation sportive',
+                    'membres' => [[
+                        'nom_complet' => 'Moussa Traore',
+                        'titre' => 'President',
+                        'statut' => 'Membre',
+                        'contact' => '71000000',
+                    ]],
+                ],
             ],
         ];
         $data['resultats_concours'] = [
@@ -2069,6 +2462,13 @@ class AnnualReportWorkflowTest extends TestCase
     private function primaryReportData(): array
     {
         $data = $this->completeReportData();
+        $data['organisation_pedagogique'] = ['emplois_du_temps' => []];
+        unset($data['organes_gestion']['structures']);
+        $data['informations_generales'] = [
+            'polyvalent' => false,
+            'conventionne' => false,
+            'types_enseignement' => ['laic'],
+        ];
         $data['effectifs_eleves'] = [
             'niveaux' => [[
                 'niveau' => 'CP1',
@@ -2177,20 +2577,19 @@ class AnnualReportWorkflowTest extends TestCase
             'assure_classe' => true,
         ];
         $data['organes_gestion'] = [
-            'instances' => [[
-                'nom' => 'Conseil de l’école',
-                'existe' => true,
-                'membres' => [[
-                    'nom_complet' => 'Aminata Sawadogo',
-                    'titre' => 'Présidente',
-                    'statut' => 'Parent d’élève',
-                    'contact' => '70000000',
-                ]],
-            ], [
-                'nom' => 'ComitÃ© local',
-                'existe' => 0,
-                'motif_absence' => 'En cours de mise en place',
-            ]],
+            'instances' => [
+                [
+                    'nom' => "Conseil de l'ecole",
+                    'existe' => true,
+                    'membres' => [[
+                        'nom_complet' => 'Aminata Sawadogo',
+                        'titre' => 'Presidente',
+                        'statut' => 'Membre',
+                        'contact' => '70000000',
+                    ]],
+                ],
+                ['nom' => 'Comite local', 'existe' => false, 'motif_absence' => 'En cours de mise en place'],
+            ],
         ];
         $data['situation_financiere'] = [
             'exercice_precedent' => ['recettes' => [], 'depenses' => []],

@@ -2,6 +2,7 @@
 
 namespace App;
 
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -93,6 +94,25 @@ final class AnnualReportDataValidator
 
     private const SECONDARY_SCHOOL_PERIODS = [
         '7h-8h', '8h-9h', '9h-10h', '10h-11h', '11h-12h', '15h-16h', '16h-17h', '17h-18h',
+    ];
+
+    private const SECONDARY_GOVERNANCE_INSTANCES = [
+        'Conseil de gestion',
+        'Conseil de direction',
+        "Conseil d'etablissement",
+        'Conseil des prof.',
+        'Conseil de discipline',
+        "Conseils d'enseignement",
+        'Conseils de classe',
+        'Commission RCE',
+    ];
+
+    private const SECONDARY_STATUTORY_BODIES = [
+        'Conseil de gestion',
+        'Conseil de discipline',
+        'Commission de recrutement',
+        'Bureau du comite des eleves',
+        "Bureau du Conseil de l'ecole",
     ];
 
     private const TEACHER_STATUSES = [
@@ -381,6 +401,37 @@ final class AnnualReportDataValidator
         }
 
         $rules = [
+            'data.identification' => ['sometimes', 'array:administrative_code,opening_act_reference'],
+            'data.identification.administrative_code' => ['sometimes', 'string', 'max:50'],
+            'data.identification.opening_act_reference' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'data.localisation' => [
+                'sometimes', 'array:region,province,commune,arrondissement,secteur,village,distance_to_authority_km,postal_box,street,telephone,email,website,head_of_establishment,head_whatsapp,founder_name,founder_whatsapp',
+            ],
+            'data.localisation.region' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'data.localisation.province' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'data.localisation.commune' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'data.localisation.arrondissement' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'data.localisation.secteur' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'data.localisation.village' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'data.localisation.distance_to_authority_km' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'data.localisation.postal_box' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'data.localisation.street' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.localisation.telephone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'data.localisation.email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'data.localisation.website' => ['sometimes', 'nullable', 'url', 'max:255'],
+            'data.localisation.head_of_establishment' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.localisation.head_whatsapp' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'data.localisation.founder_name' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'data.localisation.founder_whatsapp' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'data.informations_generales' => ['sometimes', 'array:types_enseignement'],
+            'data.informations_generales.types_enseignement' => ['sometimes', 'array', 'list', 'max:5'],
+            'data.informations_generales.types_enseignement.*' => [
+                'sometimes', 'array:'.($etablissementStatus === 'public' ? 'type,polyvalent' : 'type,polyvalent,conventionne'),
+            ],
+            'data.informations_generales.types_enseignement.*.type' => [
+                'sometimes', 'string', Rule::in(['laic', 'franco_arabe', 'catholique', 'protestant', 'islamique']), 'distinct',
+            ],
+            'data.informations_generales.types_enseignement.*.polyvalent' => ['sometimes', 'boolean'],
             'data.effectifs_eleves' => ['sometimes', 'array:post_primaire,secondaire,infrastructures'],
             'data.effectifs_eleves.post_primaire' => ['sometimes', 'array'],
             'data.effectifs_eleves.post_primaire.*' => ['sometimes', 'array:niveau,nombre_classes,filles,garcons'],
@@ -529,7 +580,11 @@ final class AnnualReportDataValidator
             'data.personnel_direction.*.*.observations' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
 
-        $rules += self::managementBodyDraftRules();
+        if ($etablissementStatus !== 'public') {
+            $rules['data.informations_generales.types_enseignement.*.conventionne'] = ['sometimes', 'boolean'];
+        }
+
+        $rules += self::managementBodyDraftRules(withSecondaryStructures: true);
         $rules += self::stateAssignmentDraftRules($etablissementStatus);
 
         $administrationStatusesByCategory = [
@@ -952,6 +1007,15 @@ final class AnnualReportDataValidator
             return true;
         }
 
+        if (! self::hasValidSecondaryHeaderData(
+            $data['identification'],
+            $data['localisation'],
+            $data['informations_generales'],
+            $etablissementStatus,
+        )) {
+            return false;
+        }
+
         if (! self::hasValidEnrollmentData($data['effectifs_eleves'])) {
             return false;
         }
@@ -988,11 +1052,19 @@ final class AnnualReportDataValidator
             return false;
         }
 
+        if (! self::hasCompleteSecondaryGovernanceInstances($data['organes_gestion'])) {
+            return false;
+        }
+
         if (! self::hasValidSecondaryStateAssignments($data['affectations_etat'], $etablissementStatus)) {
             return false;
         }
 
         if (! self::hasValidSecondaryTimetables($data['organisation_pedagogique'])) {
+            return false;
+        }
+
+        if (! self::hasCompleteSecondaryTimetables($data['effectifs_eleves'], $data['organisation_pedagogique'])) {
             return false;
         }
 
@@ -1369,26 +1441,50 @@ final class AnnualReportDataValidator
     /**
      * @return array<string, array<int, string>>
      */
-    private static function managementBodyDraftRules(): array
+    private static function managementBodyDraftRules(bool $withSecondaryStructures = false): array
     {
-        return [
-            'data.organes_gestion' => ['sometimes', 'array:instances'],
+        $rules = [
+            'data.organes_gestion' => ['sometimes', 'array:'.($withSecondaryStructures ? 'instances,structures' : 'instances')],
             'data.organes_gestion.instances' => ['sometimes', 'array', 'max:50'],
             'data.organes_gestion.instances.*' => [
-                'sometimes', 'array:nom,existe,motif_absence,membres',
+                'sometimes', 'array:nom,existe,motif_absence'.($withSecondaryStructures ? '' : ',membres'),
             ],
             'data.organes_gestion.instances.*.nom' => ['sometimes', 'string', 'max:150'],
             'data.organes_gestion.instances.*.existe' => ['sometimes', 'boolean'],
             'data.organes_gestion.instances.*.motif_absence' => ['sometimes', 'nullable', 'string', 'max:1000'],
-            'data.organes_gestion.instances.*.membres' => ['sometimes', 'array', 'max:100'],
-            'data.organes_gestion.instances.*.membres.*' => [
-                'sometimes', 'array:nom_complet,titre,statut,contact',
-            ],
-            'data.organes_gestion.instances.*.membres.*.nom_complet' => ['sometimes', 'string', 'max:200'],
-            'data.organes_gestion.instances.*.membres.*.titre' => ['sometimes', 'string', 'max:150'],
-            'data.organes_gestion.instances.*.membres.*.statut' => ['sometimes', 'string', 'max:120'],
-            'data.organes_gestion.instances.*.membres.*.contact' => ['sometimes', 'string', 'max:100'],
         ];
+
+        if (! $withSecondaryStructures) {
+            $rules += [
+                'data.organes_gestion.instances.*.membres' => ['sometimes', 'array', 'max:100'],
+                'data.organes_gestion.instances.*.membres.*' => [
+                    'sometimes', 'array:nom_complet,titre,statut,contact',
+                ],
+                'data.organes_gestion.instances.*.membres.*.nom_complet' => ['sometimes', 'string', 'max:200'],
+                'data.organes_gestion.instances.*.membres.*.titre' => ['sometimes', 'string', 'max:150'],
+                'data.organes_gestion.instances.*.membres.*.statut' => ['sometimes', 'string', 'max:120'],
+                'data.organes_gestion.instances.*.membres.*.contact' => ['sometimes', 'string', 'max:100'],
+            ];
+        }
+
+        if ($withSecondaryStructures) {
+            $rules += [
+                'data.organes_gestion.structures' => ['sometimes', 'array', 'list', 'max:50'],
+                'data.organes_gestion.structures.*' => ['sometimes', 'array:categorie,nom,membres'],
+                'data.organes_gestion.structures.*.categorie' => ['sometimes', 'string', Rule::in(['statutaire', 'autre'])],
+                'data.organes_gestion.structures.*.nom' => ['sometimes', 'string', 'max:150'],
+                'data.organes_gestion.structures.*.membres' => ['sometimes', 'array', 'list', 'max:100'],
+                'data.organes_gestion.structures.*.membres.*' => [
+                    'sometimes', 'array:nom_complet,titre,statut,contact',
+                ],
+                'data.organes_gestion.structures.*.membres.*.nom_complet' => ['sometimes', 'string', 'max:200'],
+                'data.organes_gestion.structures.*.membres.*.titre' => ['sometimes', 'string', 'max:150'],
+                'data.organes_gestion.structures.*.membres.*.statut' => ['sometimes', 'string', 'max:120'],
+                'data.organes_gestion.structures.*.membres.*.contact' => ['sometimes', 'string', 'max:100'],
+            ];
+        }
+
+        return $rules;
     }
 
     /**
@@ -1569,7 +1665,7 @@ final class AnnualReportDataValidator
 
         if (
             ! is_array($managementBodies)
-            || array_diff(array_keys($managementBodies), ['instances']) !== []
+            || array_diff(array_keys($managementBodies), ['instances', 'structures']) !== []
             || ! is_array($managementBodies['instances'] ?? null)
             || ! array_is_list($managementBodies['instances'])
             || count($managementBodies['instances']) > 50
@@ -1580,16 +1676,49 @@ final class AnnualReportDataValidator
         foreach ($managementBodies['instances'] as $instance) {
             if (
                 ! is_array($instance)
-                || array_diff(array_keys($instance), ['nom', 'existe', 'motif_absence', 'membres']) !== []
+                || array_diff(array_keys($instance), ['nom', 'existe', 'motif_absence']) !== []
                 || (isset($instance['nom']) && (! is_string($instance['nom']) || mb_strlen($instance['nom']) > 150))
                 || (isset($instance['existe']) && ! self::isBooleanValue($instance['existe']))
                 || (isset($instance['motif_absence']) && ! self::isNullableText($instance['motif_absence'], 1000))
             ) {
                 return false;
             }
+        }
 
-            $members = $instance['membres'] ?? [];
-            if (! is_array($members) || ! array_is_list($members) || count($members) > 100) {
+        return self::hasValidSecondaryStructures($managementBodies['structures'] ?? []);
+    }
+
+    private static function hasValidSecondaryStructures(mixed $structures): bool
+    {
+        if (! is_array($structures) || ! array_is_list($structures) || count($structures) > 50) {
+            return false;
+        }
+
+        $seenNames = [];
+        $statutoryNames = array_map(self::normalizeGovernanceInstanceName(...), self::SECONDARY_STATUTORY_BODIES);
+
+        foreach ($structures as $structure) {
+            if (
+                ! is_array($structure)
+                || array_diff(array_keys($structure), ['categorie', 'nom', 'membres']) !== []
+                || ! in_array($structure['categorie'] ?? null, ['statutaire', 'autre'], true)
+                || ! self::isNonEmptyString($structure['nom'] ?? null, 150)
+            ) {
+                return false;
+            }
+
+            $normalizedName = self::normalizeGovernanceInstanceName($structure['nom']);
+            if (
+                isset($seenNames[$normalizedName])
+                || ($structure['categorie'] === 'statutaire' && ! in_array($normalizedName, $statutoryNames, true))
+                || ($structure['categorie'] === 'autre' && in_array($normalizedName, $statutoryNames, true))
+            ) {
+                return false;
+            }
+            $seenNames[$normalizedName] = true;
+
+            $members = $structure['membres'] ?? null;
+            if (! is_array($members) || ! array_is_list($members) || $members === [] || count($members) > 100) {
                 return false;
             }
 
@@ -1597,10 +1726,10 @@ final class AnnualReportDataValidator
                 if (
                     ! is_array($member)
                     || array_diff(array_keys($member), ['nom_complet', 'titre', 'statut', 'contact']) !== []
-                    || (isset($member['nom_complet']) && (! is_string($member['nom_complet']) || mb_strlen($member['nom_complet']) > 200))
-                    || (isset($member['titre']) && (! is_string($member['titre']) || mb_strlen($member['titre']) > 150))
-                    || (isset($member['statut']) && (! is_string($member['statut']) || mb_strlen($member['statut']) > 120))
-                    || (isset($member['contact']) && (! is_string($member['contact']) || mb_strlen($member['contact']) > 100))
+                    || ! self::isNonEmptyString($member['nom_complet'] ?? null, 200)
+                    || ! self::isNonEmptyString($member['titre'] ?? null, 150)
+                    || ! self::isNonEmptyString($member['statut'] ?? null, 120)
+                    || ! self::isNonEmptyString($member['contact'] ?? null, 100)
                 ) {
                     return false;
                 }
@@ -1608,6 +1737,62 @@ final class AnnualReportDataValidator
         }
 
         return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $managementBodies
+     */
+    private static function hasCompleteSecondaryGovernanceInstances(array $managementBodies): bool
+    {
+        $instances = $managementBodies['instances'] ?? null;
+
+        if (! is_array($instances) || ! array_is_list($instances) || count($instances) !== count(self::SECONDARY_GOVERNANCE_INSTANCES)) {
+            return false;
+        }
+
+        $instancesByName = [];
+        foreach ($instances as $instance) {
+            $name = is_array($instance) ? ($instance['nom'] ?? null) : null;
+            if (! is_string($name)) {
+                return false;
+            }
+
+            $normalizedName = self::normalizeGovernanceInstanceName($name);
+            if (isset($instancesByName[$normalizedName])) {
+                return false;
+            }
+
+            $instancesByName[$normalizedName] = $instance;
+        }
+
+        foreach (self::SECONDARY_GOVERNANCE_INSTANCES as $requiredName) {
+            $normalizedName = self::normalizeGovernanceInstanceName($requiredName);
+            $instance = $instancesByName[$normalizedName] ?? null;
+
+            if (
+                ! is_array($instance)
+                || ! array_key_exists('existe', $instance)
+                || ! self::isBooleanValue($instance['existe'])
+            ) {
+                return false;
+            }
+
+            if (
+                ! in_array($instance['existe'], [true, 1, '1'], true)
+                && ! self::isNonEmptyString($instance['motif_absence'] ?? null, 1000)
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function normalizeGovernanceInstanceName(string $name): string
+    {
+        $asciiName = Str::ascii(mb_strtolower(trim($name)));
+
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', $asciiName) ?? '');
     }
 
     /**
@@ -1656,6 +1841,230 @@ final class AnnualReportDataValidator
                         return false;
                     }
                 }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $identification
+     * @param  array<string, mixed>  $localization
+     * @param  array<string, mixed>  $generalInformation
+     * @param  'public'|'prive'  $etablissementStatus
+     */
+    private static function hasValidSecondaryHeaderData(
+        array $identification,
+        array $localization,
+        array $generalInformation,
+        string $etablissementStatus,
+    ): bool {
+        if (
+            array_diff(array_keys($identification), ['administrative_code', 'opening_act_reference']) !== []
+            || ! self::isNonEmptyString($identification['administrative_code'] ?? null, 50)
+            || ! self::isNullableText($identification['opening_act_reference'] ?? null, 500)
+        ) {
+            return false;
+        }
+
+        $localizationTextLimits = [
+            'region' => 150,
+            'province' => 150,
+            'commune' => 150,
+            'arrondissement' => 150,
+            'secteur' => 150,
+            'village' => 150,
+            'postal_box' => 50,
+            'street' => 200,
+            'telephone' => 30,
+            'head_of_establishment' => 200,
+            'head_whatsapp' => 30,
+            'founder_name' => 200,
+            'founder_whatsapp' => 30,
+        ];
+        $allowedLocalizationKeys = [...array_keys($localizationTextLimits), 'distance_to_authority_km', 'email', 'website'];
+
+        if (
+            array_diff(array_keys($localization), $allowedLocalizationKeys) !== []
+            || ! self::isNonEmptyString($localization['region'] ?? null, 150)
+            || ! self::isNonEmptyString($localization['province'] ?? null, 150)
+            || ! self::isNonEmptyString($localization['commune'] ?? null, 150)
+            || ! self::isNonEmptyString($localization['arrondissement'] ?? null, 150)
+            || (! self::isNonEmptyString($localization['secteur'] ?? null, 150)
+                && ! self::isNonEmptyString($localization['village'] ?? null, 150))
+        ) {
+            return false;
+        }
+
+        foreach ($localizationTextLimits as $field => $maximumLength) {
+            if (array_key_exists($field, $localization) && ! self::isNullableText($localization[$field], $maximumLength)) {
+                return false;
+            }
+        }
+
+        if (
+            array_key_exists('distance_to_authority_km', $localization)
+            && $localization['distance_to_authority_km'] !== null
+            && (! is_numeric($localization['distance_to_authority_km']) || $localization['distance_to_authority_km'] < 0)
+        ) {
+            return false;
+        }
+
+        foreach (['email', 'website'] as $field) {
+            if (array_key_exists($field, $localization) && ! self::isNullableText($localization[$field], 255)) {
+                return false;
+            }
+        }
+
+        if (
+            (isset($localization['email']) && $localization['email'] !== '' && filter_var($localization['email'], FILTER_VALIDATE_EMAIL) === false)
+            || (isset($localization['website']) && $localization['website'] !== '' && filter_var($localization['website'], FILTER_VALIDATE_URL) === false)
+        ) {
+            return false;
+        }
+
+        $allowedTeachingTypes = ['laic', 'franco_arabe', 'catholique', 'protestant', 'islamique'];
+        $teachingTypes = $generalInformation['types_enseignement'] ?? null;
+
+        if (
+            array_diff(array_keys($generalInformation), ['types_enseignement']) !== []
+            || ! is_array($teachingTypes)
+            || ! array_is_list($teachingTypes)
+            || $teachingTypes === []
+        ) {
+            return false;
+        }
+
+        $seenTeachingTypes = [];
+        foreach ($teachingTypes as $teachingType) {
+            $allowedKeys = $etablissementStatus === 'public'
+                ? ['type', 'polyvalent']
+                : ['type', 'polyvalent', 'conventionne'];
+
+            if (
+                ! is_array($teachingType)
+                || array_diff(array_keys($teachingType), $allowedKeys) !== []
+                || array_diff($allowedKeys, array_keys($teachingType)) !== []
+                || ! is_string($teachingType['type'] ?? null)
+                || ! in_array($teachingType['type'], $allowedTeachingTypes, true)
+                || ! self::isBooleanValue($teachingType['polyvalent'] ?? null)
+                || ($etablissementStatus === 'prive' && ! self::isBooleanValue($teachingType['conventionne'] ?? null))
+                || isset($seenTeachingTypes[$teachingType['type']])
+            ) {
+                return false;
+            }
+
+            $seenTeachingTypes[$teachingType['type']] = true;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $enrollment
+     * @param  array<string, mixed>  $organization
+     */
+    private static function hasCompleteSecondaryTimetables(array $enrollment, array $organization): bool
+    {
+        $expectedCounts = [];
+
+        if (! is_array($enrollment['post_primaire'] ?? null) || ! is_array($enrollment['secondaire'] ?? null)) {
+            return false;
+        }
+
+        foreach ($enrollment['post_primaire'] as $level) {
+            if (
+                ! is_array($level)
+                || ! is_string($level['niveau'] ?? null)
+                || ! self::isNonNegativeInteger($level['nombre_classes'] ?? null)
+            ) {
+                return false;
+            }
+
+            $expectedCounts['post_primaire|'.$level['niveau']] = (int) $level['nombre_classes'];
+        }
+
+        foreach ($enrollment['secondaire'] as $level) {
+            if (
+                ! is_array($level)
+                || ! is_string($level['niveau'] ?? null)
+                || ! is_string($level['serie'] ?? null)
+                || ! self::isNonNegativeInteger($level['nombre_classes'] ?? null)
+            ) {
+                return false;
+            }
+
+            $expectedCounts['secondaire|'.$level['niveau'].'|'.$level['serie']] = (int) $level['nombre_classes'];
+        }
+
+        $timetables = $organization['emplois_du_temps'] ?? [];
+        if (! is_array($timetables)) {
+            return false;
+        }
+
+        $actualCounts = [];
+        $classNames = [];
+
+        foreach ($timetables as $timetable) {
+            if (! is_array($timetable)) {
+                return false;
+            }
+
+            $level = $timetable['niveau'] ?? null;
+            $className = $timetable['classe'] ?? null;
+            $isPostPrimary = in_array($level, ['6e', '5e', '4e', '3e'], true);
+
+            if (
+                ! is_string($level)
+                || ! is_string($className)
+                || trim($className) === ''
+                || ! is_array($timetable['grille'] ?? null)
+                || ($isPostPrimary && array_key_exists('serie', $timetable))
+                || (! $isPostPrimary && ! is_string($timetable['serie'] ?? null))
+            ) {
+                return false;
+            }
+
+            $groupKey = $isPostPrimary
+                ? 'post_primaire|'.$level
+                : 'secondaire|'.$level.'|'.$timetable['serie'];
+
+            if (! array_key_exists($groupKey, $expectedCounts)) {
+                return false;
+            }
+
+            $normalizedClassName = mb_strtolower(trim($className));
+            if (isset($classNames[$groupKey][$normalizedClassName])) {
+                return false;
+            }
+            $classNames[$groupKey][$normalizedClassName] = true;
+
+            $hasScheduledActivity = false;
+            foreach ($timetable['grille'] as $periods) {
+                if (! is_array($periods)) {
+                    return false;
+                }
+
+                foreach ($periods as $activity) {
+                    if (is_string($activity) && trim($activity) !== '') {
+                        $hasScheduledActivity = true;
+                    }
+                }
+            }
+
+            if (! $hasScheduledActivity) {
+                return false;
+            }
+
+            $actualCounts[$groupKey] = ($actualCounts[$groupKey] ?? 0) + 1;
+            if ($actualCounts[$groupKey] > $expectedCounts[$groupKey]) {
+                return false;
+            }
+        }
+
+        foreach ($expectedCounts as $groupKey => $expectedCount) {
+            if (($actualCounts[$groupKey] ?? 0) !== $expectedCount) {
+                return false;
             }
         }
 
