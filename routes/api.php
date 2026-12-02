@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AnnualReportController;
 use App\Http\Controllers\Api\AnnualReportDeadlineController;
+use App\Http\Controllers\Api\AnnualReportExportController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DiscussionController;
 use App\Http\Controllers\Api\EtablissementAgentController;
@@ -70,6 +71,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('annual-reports', AnnualReportController::class)
             ->only(['index', 'show', 'update'])
             ->parameters(['annual-reports' => 'annualReport']);
+
+        Route::get(
+            '/annual-reports/{annualReport}/export/pdf',
+            [AnnualReportExportController::class, 'pdf'],
+        )->name('annual-reports.export.pdf');
+        Route::get('/annual-reports/{annualReport}/export/word', [AnnualReportExportController::class, 'word'])
+            ->name('annual-reports.export.word');
+        Route::get('/annual-reports/{annualReport}/export/excel', [AnnualReportExportController::class, 'excel'])
+            ->name('annual-reports.export.excel');
 
         Route::post(
             '/annual-reports/{annualReport}/submit',
