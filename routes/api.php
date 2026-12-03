@@ -21,6 +21,9 @@ Route::get('/test', function () {
 
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:api-login');
+Route::post('/two-factor-challenge', [AuthController::class, 'completeTwoFactorChallenge'])
+    ->middleware('throttle:api-two-factor')
+    ->name('api.two-factor-challenge');
 
 Route::post('/account-recovery-requests', [AccountRecoveryController::class, 'store'])
     ->middleware('throttle:account-recovery')

@@ -86,6 +86,8 @@ Les adresses e-mail des comptes sont enregistrees en minuscules et leur unicite 
 
 L'API renvoie les informations de profil necessaires (`id`, nom, e-mail, role, fonction et statut actif) depuis `POST /api/login` et `GET /api/user`, sans serialiser directement les autres attributs du modele utilisateur.
 
+Pour un compte ayant active la 2FA, `POST /api/login` renvoie `202` avec un defi valable cinq minutes, sans jeton Sanctum. Le client le termine via `POST /api/two-factor-challenge` avec un code TOTP ou un code de recuperation ; un jeton n'est emis qu'apres verification. Le defi est a usage unique et limite a cinq tentatives.
+
 La suspension et la reactivation passent par `PATCH /api/users/{user}/access` et exigent un motif. Les evenements sont conserves dans `user_access_events` et consultables par `GET /api/users/{user}/access-events`. Chaque changement d acces revoque les jetons API et invalide les anciennes sessions web, y compris apres une reactivation.
 
 La suppression definitive d un compte depuis le profil est desactivee afin de preserver l historique des rapports et des actions administratives. L oubli du mot de passe se traite par le lien de reinitialisation envoye a l adresse e-mail du compte.

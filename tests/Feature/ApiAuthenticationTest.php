@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Laravel\Fortify\Fortify;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class ApiAuthenticationTest extends TestCase
@@ -95,6 +98,117 @@ class ApiAuthenticationTest extends TestCase
         ])->assertUnprocessable();
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_api_login_requires_a_two_factor_code_before_issuing_a_token(): void
+    {
+        $recoveryCode = 'unique-recovery-code';
+        $user = User::factory()->create();
+        $user->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt('test-secret'),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode([$recoveryCode], JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $challengeToken = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])
+            ->assertAccepted()
+            ->assertJsonPath('two_factor_required', true)
+            ->assertJsonMissingPath('token')
+            ->json('challenge_token');
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+
+        $this->postJson('/api/two-factor-challenge', [
+            'challenge_token' => $challengeToken,
+            'code' => '123456',
+            'recovery_code' => $recoveryCode,
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/two-factor-challenge', [
+            'challenge_token' => $challengeToken,
+            'recovery_code' => $recoveryCode,
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.id', $user->id)
+            ->assertJsonStructure(['token', 'token_type']);
+
+        $this->postJson('/api/two-factor-challenge', [
+            'challenge_token' => $challengeToken,
+            'recovery_code' => $recoveryCode,
+        ])->assertUnprocessable();
+    }
+
+    public function test_api_two_factor_challenge_accepts_a_totp_code(): void
+    {
+        $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
+        $user = User::factory()->create();
+        $user->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt($secret),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode([], JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $challengeToken = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertAccepted()->json('challenge_token');
+
+        $code = (new Google2FA)->getCurrentOtp($secret);
+
+        $this->postJson('/api/two-factor-challenge', [
+            'challenge_token' => $challengeToken,
+            'code' => $code,
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.id', $user->id)
+            ->assertJsonStructure(['token']);
+    }
+
+    public function test_api_two_factor_challenge_is_invalidated_after_five_failed_attempts(): void
+    {
+        $recoveryCode = 'unique-recovery-code';
+        $user = User::factory()->create();
+        $user->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt('test-secret'),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode([$recoveryCode], JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $challengeToken = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertAccepted()->json('challenge_token');
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/two-factor-challenge', [
+                'challenge_token' => $challengeToken,
+                'recovery_code' => 'incorrect-recovery-code',
+            ])->assertUnprocessable();
+        }
+
+        $this->postJson('/api/two-factor-challenge', [
+            'challenge_token' => $challengeToken,
+            'recovery_code' => $recoveryCode,
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_enabling_two_factor_revokes_existing_api_tokens(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('mobile-client')->accessToken;
+
+        $user->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt('test-secret'),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode([], JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->getKey()]);
     }
 
     public function test_api_login_is_rate_limited(): void

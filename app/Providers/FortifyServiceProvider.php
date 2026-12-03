@@ -113,6 +113,16 @@ class FortifyServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('api-two-factor', function (Request $request) {
+            $challengeTokenHash = hash('sha256', (string) $request->input('challenge_token'));
+            $ip = $request->ip();
+
+            return [
+                Limit::perMinute(10)->by('api-two-factor:challenge:'.$challengeTokenHash),
+                Limit::perMinute(30)->by('api-two-factor:ip:'.$ip),
+            ];
+        });
+
         RateLimiter::for('account-recovery', function (Request $request) {
             $email = strtolower(trim((string) $request->input('account_email')));
             $ip = (string) $request->ip();

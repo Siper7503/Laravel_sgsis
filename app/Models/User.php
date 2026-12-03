@@ -47,6 +47,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         'session_version' => 1,
     ];
 
+    protected static function booted(): void
+    {
+        static::updated(static function (User $user): void {
+            if ($user->wasChanged(['two_factor_secret', 'two_factor_confirmed_at'])) {
+                $user->tokens()->delete();
+            }
+        });
+    }
+
     /**
      * Establishments this agent is assigned to.
      *
