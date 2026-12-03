@@ -2,15 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Actions\AnnualReports\BuildAnnualReportExportDataAction;
 use App\AnnualReportStatus;
 use App\AnnualReportType;
+use App\EtablissementType;
 use App\Models\AnnualReport;
 use App\Models\Etablissement;
 use App\Models\User;
 use App\UserFunction;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use OpenSpout\Reader\XLSX\Reader as XlsxReader;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
+use ZipArchive;
 
 class AnnualReportExportTest extends TestCase
 {
@@ -39,11 +44,32 @@ class AnnualReportExportTest extends TestCase
         ]);
         $report = $this->createReport($admin, AnnualReportStatus::Approved);
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('annual-reports.export.word', $report))
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
             ->assertDownload('rapport-rentree-2026-2027-ETB-001.docx');
+
+        $binaryResponse = $response->baseResponse;
+        if (! $binaryResponse instanceof BinaryFileResponse) {
+            self::fail('Expected a binary Word document response.');
+        }
+
+        $archive = new ZipArchive;
+        $this->assertSame(true, $archive->open($binaryResponse->getFile()->getPathname()));
+        $document = $archive->getFromName('word/document.xml');
+        $archive->close();
+
+        $this->assertIsString($document);
+        $this->assertStringContainsString('OUV-REF-4242', $document);
+        $this->assertStringContainsString('6e', $document);
+        $this->assertStringContainsString('46', $document);
+        $this->assertStringContainsString('10', $document);
+        $this->assertStringContainsString('9', $document);
+        $storedReport = AnnualReport::query()->findOrFail($report->id);
+        $this->assertArrayNotHasKey('totaux', $storedReport->data['effectifs_eleves']);
+        $this->assertArrayNotHasKey('totaux', $storedReport->data['personnel_enseignant']);
+        $this->assertArrayNotHasKey('totaux_calcules', $storedReport->data['personnel_enseignant']['public'][0]);
     }
 
     public function test_authorized_admin_can_download_an_approved_report_as_excel_workbook(): void
@@ -54,11 +80,156 @@ class AnnualReportExportTest extends TestCase
         ]);
         $report = $this->createReport($admin, AnnualReportStatus::Approved);
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('annual-reports.export.excel', $report))
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             ->assertDownload('rapport-rentree-2026-2027-ETB-001.xlsx');
+
+        $binaryResponse = $response->baseResponse;
+        if (! $binaryResponse instanceof BinaryFileResponse) {
+            self::fail('Expected a binary Excel workbook response.');
+        }
+
+        $reader = new XlsxReader;
+        $reader->open($binaryResponse->getFile()->getPathname());
+        $values = [];
+
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                foreach ($row->toArray() as $value) {
+                    if (is_scalar($value)) {
+                        $values[] = (string) $value;
+                    }
+                }
+            }
+        }
+
+        $reader->close();
+
+        $this->assertContains('OUV-REF-4242', $values);
+        $this->assertContains('6e', $values);
+        $this->assertContains('46', $values);
+        $this->assertContains('10', $values);
+        $this->assertContains('9', $values);
+    }
+
+    public function test_export_data_calculates_primary_and_secondary_enrollment_totals(): void
+    {
+        $action = new BuildAnnualReportExportDataAction;
+        $secondaryData = [
+            'effectifs_eleves' => [
+                'post_primaire' => [
+                    ['niveau' => '6e', 'nombre_classes' => 2, 'filles' => 12, 'garcons' => 16],
+                ],
+                'secondaire' => [
+                    ['niveau' => '2nde', 'serie' => 'A', 'nombre_classes' => 1, 'filles' => 8, 'garcons' => 10],
+                ],
+            ],
+            'effectifs_edi' => [
+                'post_primaire' => [
+                    ['niveau' => '6e', 'filles' => 3, 'garcons' => 4],
+                ],
+                'secondaire' => [
+                    ['niveau' => '2nde', 'serie' => 'A', 'filles' => 2, 'garcons' => 1],
+                ],
+            ],
+            'personnel_enseignant' => [
+                'public' => [[
+                    'discipline' => 'Français',
+                    'permanents' => ['femmes' => 3, 'hommes' => 5],
+                    'non_permanents' => ['femmes' => 1, 'hommes' => 0],
+                    'vacataires' => ['femmes' => 0, 'hommes' => 0],
+                    'postes_a_pourvoir' => 2,
+                ]],
+                'prive' => [],
+            ],
+        ];
+
+        $secondaryExportData = $action->handle($secondaryData, EtablissementType::Secondaire);
+
+        $this->assertSame([
+            'post_primaire' => ['classes' => 2, 'filles' => 12, 'garcons' => 16, 'eleves' => 28],
+            'secondaire' => ['classes' => 1, 'filles' => 8, 'garcons' => 10, 'eleves' => 18],
+            'total' => ['classes' => 3, 'filles' => 20, 'garcons' => 26, 'eleves' => 46],
+        ], $secondaryExportData['effectifs_eleves']['totaux']);
+        $this->assertArrayNotHasKey('totaux', $secondaryData['effectifs_eleves']);
+        $this->assertSame([
+            'post_primaire' => ['filles' => 3, 'garcons' => 4, 'eleves' => 7],
+            'secondaire' => ['filles' => 2, 'garcons' => 1, 'eleves' => 3],
+            'total' => ['filles' => 5, 'garcons' => 5, 'eleves' => 10],
+        ], $secondaryExportData['effectifs_edi']['totaux']);
+        $this->assertArrayNotHasKey('totaux', $secondaryData['effectifs_edi']);
+        $this->assertSame([
+            'permanents' => ['femmes' => 3, 'hommes' => 5, 'total' => 8],
+            'non_permanents' => ['femmes' => 1, 'hommes' => 0, 'total' => 1],
+            'vacataires' => ['femmes' => 0, 'hommes' => 0, 'total' => 0],
+            'total_pourvu' => ['femmes' => 4, 'hommes' => 5, 'total' => 9],
+            'postes_a_pourvoir' => 2,
+        ], $secondaryExportData['personnel_enseignant']['totaux']['public']);
+        $this->assertArrayNotHasKey('totaux', $secondaryData['personnel_enseignant']);
+
+        $primaryExportData = $action->handle([
+            'effectifs_eleves' => [
+                'niveaux' => [
+                    ['niveau' => 'CP1', 'classes_pedagogiques' => 2, 'filles' => 15, 'garcons' => 17, 'salles_classe' => 2],
+                    ['niveau' => 'CP2', 'classes_pedagogiques' => 1, 'filles' => 12, 'garcons' => 14, 'salles_classe' => 1],
+                ],
+            ],
+            'effectifs_edi' => [
+                'niveaux' => [
+                    ['niveau' => 'CP1', 'filles' => 1, 'garcons' => 2],
+                    ['niveau' => 'CP2', 'filles' => 2, 'garcons' => 3],
+                ],
+            ],
+        ], EtablissementType::Primaire);
+
+        $this->assertSame([
+            'classes' => 3,
+            'filles' => 27,
+            'garcons' => 31,
+            'eleves' => 58,
+            'salles_classe' => 3,
+        ], $primaryExportData['effectifs_eleves']['totaux']);
+        $this->assertSame([
+            'filles' => 3,
+            'garcons' => 5,
+            'eleves' => 8,
+        ], $primaryExportData['effectifs_edi']['totaux']);
+    }
+
+    public function test_pdf_template_renders_nested_report_values(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $report = $this->createReport($admin, AnnualReportStatus::Approved);
+
+        $this->view('exports.annual-report', [
+            'report' => $report->load(['etablissement', 'creator', 'events']),
+        ])
+            ->assertSee('OUV-REF-4242')
+            ->assertSee('6e')
+            ->assertSee('12')
+            ->assertSee('16');
+    }
+
+    public function test_pdf_template_renders_columns_that_appear_after_the_first_list_row(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $report = $this->createReport($admin, AnnualReportStatus::Approved);
+        $report->data = [
+            'organisation_pedagogique' => [
+                'emplois_du_temps' => [
+                    ['niveau' => '6e', 'heures_dues' => 30],
+                    ['classe' => '2nde A', 'heures_assurees' => 32],
+                ],
+            ],
+        ];
+
+        $this->view('exports.annual-report', [
+            'report' => $report->load(['etablissement', 'creator', 'events']),
+        ])
+            ->assertSee('2nde A')
+            ->assertSee('32');
     }
 
     public function test_draft_report_cannot_be_exported(): void
@@ -107,7 +278,48 @@ class AnnualReportExportTest extends TestCase
             'report_type' => AnnualReportType::Rentree,
             'status' => $status,
             'data' => [
-                'identification' => ['administrative_code' => 'ETB-001'],
+                'identification' => [
+                    'administrative_code' => 'ETB-001',
+                    'opening_act_reference' => 'OUV-REF-4242',
+                ],
+                'effectifs_eleves' => [
+                    'post_primaire' => [[
+                        'niveau' => '6e',
+                        'nombre_classes' => 2,
+                        'filles' => 12,
+                        'garcons' => 16,
+                    ]],
+                    'secondaire' => [[
+                        'niveau' => '2nde',
+                        'serie' => 'A',
+                        'nombre_classes' => 1,
+                        'filles' => 8,
+                        'garcons' => 10,
+                    ]],
+                ],
+                'effectifs_edi' => [
+                    'post_primaire' => [[
+                        'niveau' => '6e',
+                        'filles' => 3,
+                        'garcons' => 4,
+                    ]],
+                    'secondaire' => [[
+                        'niveau' => '2nde',
+                        'serie' => 'A',
+                        'filles' => 2,
+                        'garcons' => 1,
+                    ]],
+                ],
+                'personnel_enseignant' => [
+                    'public' => [[
+                        'discipline' => 'Français',
+                        'permanents' => ['femmes' => 3, 'hommes' => 5],
+                        'non_permanents' => ['femmes' => 1, 'hommes' => 0],
+                        'vacataires' => ['femmes' => 0, 'hommes' => 0],
+                        'postes_a_pourvoir' => 2,
+                    ]],
+                    'prive' => [],
+                ],
             ],
         ]);
     }

@@ -31,16 +31,23 @@
                 @if (is_array($rows))
                     <h3>{{ is_string($subsection) ? str($subsection)->replace('_', ' ')->headline() : 'Données' }}</h3>
                     @if ($rows !== [] && array_is_list($rows) && is_array($rows[0] ?? null))
+                        @php
+                            $columns = collect($rows)
+                                ->filter(fn (mixed $row): bool => is_array($row))
+                                ->flatMap(fn (array $row): array => array_keys($row))
+                                ->unique()
+                                ->values();
+                        @endphp
                         <table>
                             <thead><tr>
-                                @foreach (array_keys($rows[0]) as $column)
+                                @foreach ($columns as $column)
                                     <th>{{ str((string) $column)->replace('_', ' ')->headline() }}</th>
                                 @endforeach
                             </tr></thead>
                             <tbody>
                                 @foreach ($rows as $row)
                                     <tr>
-                                        @foreach (array_keys($rows[0]) as $column)
+                                        @foreach ($columns as $column)
                                             <td>{{ is_scalar($row[$column] ?? null) ? (string) $row[$column] : json_encode($row[$column] ?? null, JSON_UNESCAPED_UNICODE) }}</td>
                                         @endforeach
                                     </tr>

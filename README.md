@@ -14,6 +14,8 @@ Les listes et l'acces direct aux rapports sont limites selon la fonction de l'ad
 
 ## Rapports annuels
 
+Les rapports approuvés sont téléchargeables en PDF, Word et Excel. Les exports reprennent les rubriques enregistrées, y compris leurs listes et champs imbriqués, via `GET /api/annual-reports/{annualReport}/export/pdf`, `GET /api/annual-reports/{annualReport}/export/word` et `GET /api/annual-reports/{annualReport}/export/excel`. Les totaux des effectifs d’élèves et des EDI par niveau et par cycle sont calculés lors de l’export à partir des nombres saisis. Pour le secondaire, les totaux des enseignants par statut, sexe et postes à pourvoir sont également dérivés des lignes par discipline. Ces résultats calculés ne sont pas ajoutés aux données enregistrées du rapport.
+
 Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suivent un workflow de soumission et de validation. Les règles de saisie varient selon le type de structure scolaire.
 
 La mise à jour d'un brouillon via `PUT` ou `PATCH /api/annual-reports/{annualReport}` accepte des rubriques et champs partiels. Les objets imbriqués conservent les champs non transmis; chaque liste explicitement envoyée remplace entièrement l'ancienne liste. Une rubrique ou une liste omise reste inchangée.

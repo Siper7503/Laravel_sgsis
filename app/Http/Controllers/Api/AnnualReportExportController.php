@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\AnnualReports\BuildAnnualReportExportDataAction;
 use App\AnnualReportStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AnnualReport;
@@ -16,6 +17,8 @@ use Throwable;
 
 class AnnualReportExportController extends Controller
 {
+    public function __construct(private BuildAnnualReportExportDataAction $buildExportData) {}
+
     public function pdf(AnnualReport $annualReport): StreamedResponse
     {
         $report = $this->approvedReport($annualReport);
@@ -117,6 +120,7 @@ class AnnualReportExportController extends Controller
 
         $report = $annualReport->loadMissing(['etablissement', 'creator']);
         $report->load(['events' => static fn ($query) => $query->where('action', 'approved_by_dgss')]);
+        $report->data = $this->buildExportData->handle($report->data, $report->etablissement->type);
 
         return $report;
     }
