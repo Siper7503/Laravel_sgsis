@@ -115,6 +115,72 @@ class AnnualReportDeadlineTest extends TestCase
         $this->assertNotSame($generalDeadline->id, $specificDeadline->id);
     }
 
+    public function test_submission_section_is_closed_when_no_active_deadline_exists(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create([
+            'type' => EtablissementType::Secondaire,
+        ]);
+        $agent->etablissements()->attach($etablissement);
+        $report = $this->createReport($agent, $etablissement, AnnualReportStatus::Draft);
+
+        $this->actingAs($agent)
+            ->getJson('/api/annual-report-deadlines/current?school_year=2026-2027&report_type=rentree')
+            ->assertOk()
+            ->assertJsonPath('data', null)
+            ->assertJsonPath('is_overdue', false)
+            ->assertJsonPath('is_submission_open', false);
+
+        $this->postJson('/api/annual-reports/'.$report->id.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('deadline')
+            ->assertJsonPath(
+                'errors.deadline.0',
+                'La section de dépôt n’est pas activée pour cette année scolaire et ce type de rapport. Contactez un administrateur.',
+            );
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $report->id,
+            'status' => AnnualReportStatus::Draft->value,
+        ]);
+    }
+
+    public function test_inactive_deadline_does_not_allow_report_submission(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $etablissement = Etablissement::factory()->create([
+            'type' => EtablissementType::Secondaire,
+        ]);
+        $agent->etablissements()->attach($etablissement);
+        AnnualReportDeadline::factory()->create([
+            'school_year' => '2026-2027',
+            'report_type' => 'rentree',
+            'agent_function_scope' => 'proviseur',
+            'is_active' => false,
+        ]);
+        $report = $this->createReport($agent, $etablissement, AnnualReportStatus::Draft);
+
+        $this->actingAs($agent)
+            ->postJson('/api/annual-reports/'.$report->id.'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('deadline')
+            ->assertJsonPath(
+                'errors.deadline.0',
+                'La section de dépôt n’est pas activée pour cette année scolaire et ce type de rapport. Contactez un administrateur.',
+            );
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $report->id,
+            'status' => AnnualReportStatus::Draft->value,
+        ]);
+    }
+
     public function test_overdue_deadline_blocks_new_agent_submission(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 1)->setTime(18, 0));

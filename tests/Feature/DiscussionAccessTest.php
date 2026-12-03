@@ -89,7 +89,8 @@ class DiscussionAccessTest extends TestCase
         $this->actingAs($agent)
             ->getJson('/api/discussions')
             ->assertOk()
-            ->assertJsonCount(1, 'data.data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonStructure(['data', 'current_page', 'links', 'per_page', 'total']);
 
         $this->actingAs($agent)
             ->getJson('/api/discussions/'.$discussion->id)

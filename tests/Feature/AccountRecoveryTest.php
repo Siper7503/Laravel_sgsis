@@ -82,6 +82,18 @@ class AccountRecoveryTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_superadmin_recovery_request_list_uses_the_standard_pagination_envelope(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $recoveryRequest = AccountRecoveryRequest::factory()->create();
+
+        $this->actingAs($superadmin)
+            ->getJson('/api/account-recovery-requests')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $recoveryRequest->id)
+            ->assertJsonStructure(['data', 'current_page', 'links', 'per_page', 'total']);
+    }
+
     public function test_superadmin_approval_sends_contact_verification_and_is_audited(): void
     {
         Notification::fake();

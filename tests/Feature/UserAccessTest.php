@@ -74,8 +74,9 @@ class UserAccessTest extends TestCase
         $this->actingAs($superadmin)
             ->getJson('/api/users/'.$agent->id.'/access-events')
             ->assertOk()
-            ->assertJsonPath('data.data.0.actor.id', $superadmin->id)
-            ->assertJsonPath('data.data.0.reason', 'Fin de fonction dans la structure.');
+            ->assertJsonPath('data.0.actor.id', $superadmin->id)
+            ->assertJsonPath('data.0.reason', 'Fin de fonction dans la structure.')
+            ->assertJsonStructure(['data', 'current_page', 'links', 'per_page', 'total']);
     }
 
     public function test_admin_can_reactivate_an_agent_and_each_change_is_audited(): void

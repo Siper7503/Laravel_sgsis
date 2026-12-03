@@ -79,9 +79,11 @@ class AnnualReportDeadlineController extends Controller
         return response()->json([
             'data' => $deadline,
             'is_overdue' => $deadline !== null && now()->greaterThan($deadline->due_at),
-            'is_submission_open' => $deadline === null
-                || now()->lessThanOrEqualTo($deadline->due_at)
-                || $deadline->is_submission_reopened,
+            'is_submission_open' => $deadline !== null
+                && (
+                    now()->lessThanOrEqualTo($deadline->due_at)
+                    || $deadline->is_submission_reopened
+                ),
         ]);
     }
 

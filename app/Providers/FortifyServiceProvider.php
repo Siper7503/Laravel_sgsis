@@ -42,7 +42,9 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::authenticateUsing(function (Request $request): ?User {
             $email = Str::lower($request->string(Fortify::username())->toString());
             $password = $request->input('password');
-            $user = User::query()->where('email', $email)->first();
+            $user = User::query()
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->first();
 
             if (
                 $user instanceof User

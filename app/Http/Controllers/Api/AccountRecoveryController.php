@@ -69,7 +69,7 @@ class AccountRecoveryController extends Controller
             ->latest('created_at')
             ->paginate($validated['per_page'] ?? 20);
 
-        return response()->json(['data' => $requests]);
+        return response()->json($requests);
     }
 
     public function review(

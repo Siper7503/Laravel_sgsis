@@ -18,13 +18,11 @@ class DiscussionController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        return response()->json([
-            'data' => $user->discussions()
-                ->with('creator:id,name,role', 'participants:id,name,role')
-                ->withCount('messages')
-                ->orderByDesc('updated_at')
-                ->paginate(20),
-        ]);
+        return response()->json($user->discussions()
+            ->with('creator:id,name,role', 'participants:id,name,role')
+            ->withCount('messages')
+            ->orderByDesc('updated_at')
+            ->paginate(20));
     }
 
     public function store(Request $request): JsonResponse

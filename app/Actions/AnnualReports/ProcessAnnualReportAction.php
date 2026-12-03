@@ -58,7 +58,7 @@ class ProcessAnnualReportAction
             }
 
             $report->update([
-                'data' => array_replace($report->data ?? [], $data),
+                'data' => $this->mergeReportData($report->data ?? [], $data),
             ]);
             $this->recordEvent($report, $actor, 'draft_updated', $report->status, $report->status);
 
@@ -200,6 +200,34 @@ class ProcessAnnualReportAction
             ->firstOrFail();
     }
 
+    /**
+     * @param  array<string|int, mixed>  $existing
+     * @param  array<string|int, mixed>  $incoming
+     * @return array<string|int, mixed>
+     */
+    private function mergeReportData(array $existing, array $incoming): array
+    {
+        foreach ($incoming as $key => $value) {
+            $existingValue = $existing[$key] ?? null;
+
+            if (
+                ! array_key_exists($key, $existing)
+                || ! is_array($existingValue)
+                || ! is_array($value)
+                || array_is_list($existingValue)
+                || array_is_list($value)
+            ) {
+                $existing[$key] = $value;
+
+                continue;
+            }
+
+            $existing[$key] = $this->mergeReportData($existingValue, $value);
+        }
+
+        return $existing;
+    }
+
     private function ensureSubmissionSectionIsOpen(AnnualReport $report): void
     {
         $agentFunction = match ($report->etablissement->type) {
@@ -222,9 +250,16 @@ class ProcessAnnualReportAction
             ->lockForUpdate()
             ->first();
 
+        if ($deadline === null) {
+            throw ValidationException::withMessages([
+                'deadline' => [
+                    'La section de dépôt n’est pas activée pour cette année scolaire et ce type de rapport. Contactez un administrateur.',
+                ],
+            ]);
+        }
+
         if (
-            $deadline !== null
-            && now()->greaterThan($deadline->due_at)
+            now()->greaterThan($deadline->due_at)
             && ! $deadline->is_submission_reopened
             && ! $this->wasSubmittedBeforeDeadline($report, $deadline)
         ) {

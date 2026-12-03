@@ -137,7 +137,11 @@ class AnnualReportController extends Controller
         );
 
         return response()->json([
-            'data' => $report->load(['etablissement', 'creator', 'events.actor']),
+            'data' => $report->load([
+                'etablissement',
+                'creator:id,name,role,organizational_function',
+                'events.actor:id,name,role,organizational_function',
+            ]),
         ], 201);
     }
 
@@ -148,8 +152,8 @@ class AnnualReportController extends Controller
         return response()->json([
             'data' => $annualReport->load([
                 'etablissement',
-                'creator',
-                'events.actor',
+                'creator:id,name,role,organizational_function',
+                'events.actor:id,name,role,organizational_function',
             ]),
         ]);
     }
@@ -169,7 +173,11 @@ class AnnualReportController extends Controller
         );
 
         return response()->json([
-            'data' => $report->load(['etablissement', 'creator', 'events.actor']),
+            'data' => $report->load([
+                'etablissement',
+                'creator:id,name,role,organizational_function',
+                'events.actor:id,name,role,organizational_function',
+            ]),
         ]);
     }
 
@@ -184,7 +192,11 @@ class AnnualReportController extends Controller
         $report = $processAnnualReport->submitToDse($annualReport, $actor);
 
         return response()->json([
-            'data' => $report->load(['etablissement', 'creator', 'events.actor']),
+            'data' => $report->load([
+                'etablissement',
+                'creator:id,name,role,organizational_function',
+                'events.actor:id,name,role,organizational_function',
+            ]),
         ]);
     }
 
@@ -204,7 +216,11 @@ class AnnualReportController extends Controller
         );
 
         return response()->json([
-            'data' => $report->load(['etablissement', 'creator', 'events.actor']),
+            'data' => $report->load([
+                'etablissement',
+                'creator:id,name,role,organizational_function',
+                'events.actor:id,name,role,organizational_function',
+            ]),
         ]);
     }
 

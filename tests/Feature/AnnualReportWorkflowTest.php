@@ -7,11 +7,13 @@ use App\AnnualReportStatus;
 use App\AnnualReportType;
 use App\EtablissementType;
 use App\Models\AnnualReport;
+use App\Models\AnnualReportDeadline;
 use App\Models\Etablissement;
 use App\Models\User;
 use App\UserFunction;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class AnnualReportWorkflowTest extends TestCase
@@ -39,7 +41,10 @@ class AnnualReportWorkflowTest extends TestCase
         $created->assertCreated()
             ->assertJsonPath('data.report_type', 'rentree')
             ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.data.identification.administrative_code', 'ETB-001');
+            ->assertJsonPath('data.data.identification.administrative_code', 'ETB-001')
+            ->assertJsonMissingPath('data.creator.email')
+            ->assertJsonMissingPath('data.creator.session_version')
+            ->assertJsonMissingPath('data.events.0.actor.email');
 
         $report = AnnualReport::query()->firstOrFail();
         $this->assertDatabaseHas('annual_reports', [
@@ -101,6 +106,54 @@ class AnnualReportWorkflowTest extends TestCase
             $data['effectifs_eleves'],
             AnnualReport::query()->findOrFail($report['id'])->data['effectifs_eleves'],
         );
+    }
+
+    public function test_partial_draft_update_preserves_nested_fields_and_replaces_lists(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::DirecteurEcole,
+        ]);
+        $etablissement = Etablissement::factory()->create(['type' => EtablissementType::Primaire]);
+        $agent->etablissements()->attach($etablissement);
+        $initialData = $this->primaryReportData();
+
+        $report = $this->actingAs($agent)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/annual-reports', [
+                'school_year' => '2026-2027',
+                'data' => $initialData,
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $updatedLevels = [[
+            'niveau' => 'CE1',
+            'classes_pedagogiques' => 2,
+            'filles' => 12,
+            'garcons' => 15,
+            'salles_classe' => 1,
+        ]];
+        $updatedEdiLevels = [];
+
+        $this->putJson('/api/annual-reports/'.$report['id'], [
+            'data' => [
+                'localisation' => ['province' => 'Passore'],
+                'effectifs_eleves' => ['niveaux' => $updatedLevels],
+                'effectifs_edi' => ['niveaux' => $updatedEdiLevels],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.data.localisation.region', 'Centre')
+            ->assertJsonPath('data.data.localisation.province', 'Passore')
+            ->assertJsonPath('data.data.effectifs_eleves.niveaux', $updatedLevels)
+            ->assertJsonPath('data.data.effectifs_eleves.infrastructures', $initialData['effectifs_eleves']['infrastructures'])
+            ->assertJsonPath('data.data.effectifs_edi.niveaux', $updatedEdiLevels);
+
+        $savedData = AnnualReport::query()->findOrFail($report['id'])->data;
+
+        $this->assertSame($updatedLevels, $savedData['effectifs_eleves']['niveaux']);
+        $this->assertSame($initialData['effectifs_eleves']['infrastructures'], $savedData['effectifs_eleves']['infrastructures']);
+        $this->assertSame($updatedEdiLevels, $savedData['effectifs_edi']['niveaux']);
     }
 
     public function test_agent_can_create_one_rentree_and_one_sortie_report_for_the_same_school_year(): void
@@ -253,7 +306,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data');
 
-        $this->postJson('/api/annual-reports/'.$report['id'].'/submit')
+        $this->submitReport((int) $report['id'])
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted_to_dse');
     }
@@ -275,7 +328,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data');
 
-        $this->postJson('/api/annual-reports/'.$report['id'].'/submit')
+        $this->submitReport((int) $report['id'])
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted_to_dse');
     }
@@ -299,7 +352,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -329,7 +382,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -358,7 +411,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -387,7 +440,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -416,7 +469,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -445,7 +498,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -475,7 +528,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -504,7 +557,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -580,7 +633,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data.resultats_examens.examens');
     }
@@ -604,7 +657,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('etablissement');
     }
@@ -1338,7 +1391,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonPath('data.data.personnel_administration.personnels.0.fonction', 'Secrétaire')
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data.effectifs_eleves.niveaux');
 
@@ -1466,7 +1519,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -1496,7 +1549,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -1638,7 +1691,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -1667,7 +1720,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -1702,7 +1755,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -1892,7 +1945,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -1943,7 +1996,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data');
 
@@ -2002,7 +2055,7 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('data')
             ->assertJsonPath(
@@ -2066,8 +2119,9 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertCreated()
             ->json('data.id');
 
-        $this->actingAs($agent)
-            ->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->actingAs($agent);
+
+        $this->submitReport((int) $reportId)
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted_to_dse');
 
@@ -2096,7 +2150,7 @@ class AnnualReportWorkflowTest extends TestCase
             ])
             ->assertOk();
 
-        $this->postJson('/api/annual-reports/'.$reportId.'/submit')
+        $this->submitReport((int) $reportId)
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted_to_dse');
 
@@ -2233,6 +2287,30 @@ class AnnualReportWorkflowTest extends TestCase
             ->assertJsonValidationErrors('data');
 
         $this->assertDatabaseCount('annual_reports', 0);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function submitReport(int $reportId): TestResponse
+    {
+        $report = AnnualReport::query()->findOrFail($reportId);
+        $deadlineAttributes = [
+            'school_year' => $report->school_year,
+            'report_type' => $report->report_type->value,
+            'agent_function_scope' => 'all_agents',
+        ];
+
+        if (! AnnualReportDeadline::query()->where($deadlineAttributes)->exists()) {
+            AnnualReportDeadline::factory()->create([
+                ...$deadlineAttributes,
+                'due_at' => now()->addYears(5),
+                'created_by' => $report->created_by,
+                'updated_by' => $report->created_by,
+            ]);
+        }
+
+        return $this->postJson('/api/annual-reports/'.$reportId.'/submit');
     }
 
     /**

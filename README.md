@@ -2,6 +2,10 @@
 
 Application Laravel de gestion et de suivi des infrastructures scolaires, avec une interface React/Inertia.
 
+## Contrat des listes API
+
+Les endpoints qui renvoient une liste paginée exposent au premier niveau JSON les clés du paginateur Laravel : `data`, `current_page`, `per_page`, `total`, `links` et les URL de navigation. Les détails contenant une pagination imbriquée (par exemple les messages d'une discussion) gardent cette pagination dans leur propriété correspondante.
+
 ## Consultation des rapports
 
 L'API `GET /api/annual-reports` accepte les filtres `etablissement_id` et `arrondissement`. Le parametre `submission_order=asc|desc` trie les rapports par la date de leur derniere transmission a la DSE. La reponse inclut cette date dans `submitted_at` et l'arrondissement de l'etablissement.
@@ -11,6 +15,8 @@ Les listes et l'acces direct aux rapports sont limites selon la fonction de l'ad
 ## Rapports annuels
 
 Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suivent un workflow de soumission et de validation. Les règles de saisie varient selon le type de structure scolaire.
+
+La mise à jour d'un brouillon via `PUT` ou `PATCH /api/annual-reports/{annualReport}` accepte des rubriques et champs partiels. Les objets imbriqués conservent les champs non transmis; chaque liste explicitement envoyée remplace entièrement l'ancienne liste. Une rubrique ou une liste omise reste inchangée.
 
 Les établissements portent un statut public ou privé, défini par l’administration. Les fiches historiques peuvent rester sans statut jusqu’à leur mise à jour. La rubrique financière du rapport annuel est disponible uniquement pour un établissement public (primaire ou secondaire) et compare l’exercice précédent aux prévisions de l’exercice en cours.
 
@@ -62,6 +68,8 @@ Chaque examen ne peut apparaître qu’une fois dans un même rapport, sans dist
 
 Les comptes Admin et Superadmin peuvent programmer une echeance par annee scolaire et par type de rapport (rentree ou sortie). La portee couvre tous les agents (`all_agents`) ou une fonction (`proviseur` ou `directeur_ecole`). Si une echeance specifique et une echeance generale sont actives pour le meme rapport, celle de la fonction est prioritaire. Une echeance peut etre modifiee ou desactivee.
 
+Sans echeance active pour l'annee scolaire, le type de rapport et la fonction de l'agent, le depot est ferme. Il ne s'ouvre qu'apres activation d'une echeance correspondante. La creation et la modification des brouillons restent possibles.
+
 La date `due_at` utilise le format `YYYY-MM-DDTHH:mm` et le fuseau de l application (`UTC`, identique a l heure de Ouagadougou). L agent consulte son echeance via `GET /api/annual-report-deadlines/current` avec `school_year` et `report_type`. Un Admin fournit aussi `agent_function_scope`.
 
 Une echeance depassee ferme automatiquement la section de depot aux nouvelles soumissions et aux rapports qui n avaient pas ete soumis a temps. Un rapport soumis avant l echeance puis retourne a l agent pour correction peut etre soumis a nouveau apres la fermeture. Un Admin ou Superadmin peut rouvrir la section avec `is_submission_reopened`; une fois rouverte, les soumissions tardives redeviennent possibles. L etat effectif est consultable dans `GET /api/annual-report-deadlines/current`.
@@ -73,6 +81,10 @@ L API conserve aussi un historique immuable des creations, changements d echeanc
 ## Gestion des comptes
 
 Les Admins et Superadmins peuvent lister les comptes relevant de leurs droits via `GET /api/users`. Un Admin peut gerer les comptes Agent et Usager ; le Superadmin peut gerer les comptes Admin, Agent et Usager. Aucun compte Superadmin ne peut etre suspendu via cette API, et un administrateur ne peut pas suspendre son propre compte.
+
+Les adresses e-mail des comptes sont enregistrees en minuscules et leur unicite ne depend pas de la casse. La migration de normalisation s'arrete si des comptes existants partagent la meme adresse avec des casses differentes, afin qu'ils soient resolus explicitement avant le deploiement.
+
+L'API renvoie les informations de profil necessaires (`id`, nom, e-mail, role, fonction et statut actif) depuis `POST /api/login` et `GET /api/user`, sans serialiser directement les autres attributs du modele utilisateur.
 
 La suspension et la reactivation passent par `PATCH /api/users/{user}/access` et exigent un motif. Les evenements sont conserves dans `user_access_events` et consultables par `GET /api/users/{user}/access-events`. Chaque changement d acces revoque les jetons API et invalide les anciennes sessions web, y compris apres une reactivation.
 

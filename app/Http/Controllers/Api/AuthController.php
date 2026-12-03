@@ -18,7 +18,9 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::query()->where('email', $validated['email'])->first();
+        $user = User::query()
+            ->whereRaw('LOWER(email) = ?', [strtolower(trim($validated['email']))])
+            ->first();
 
         if (
             ! $user
@@ -36,7 +38,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Connexion reussie.',
-            'user' => $user,
+            'user' => $this->userPayload($user),
             'token' => $token,
             'token_type' => 'Bearer',
         ]);
@@ -53,8 +55,26 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
         return response()->json([
-            'user' => $request->user(),
+            'user' => $this->userPayload($user),
         ]);
+    }
+
+    /**
+     * @return array{id: int, name: string, email: string, role: string, organizational_function: string|null, is_active: bool}
+     */
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role->value,
+            'organizational_function' => $user->organizational_function?->value,
+            'is_active' => $user->is_active,
+        ];
     }
 }

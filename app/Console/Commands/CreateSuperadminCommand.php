@@ -6,6 +6,7 @@ use App\Models\User;
 use App\UserRole;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class CreateSuperadminCommand extends Command
@@ -29,7 +30,7 @@ class CreateSuperadminCommand extends Command
         }
 
         $name = $this->ask('Full name');
-        $email = $this->ask('Email address');
+        $email = Str::lower(trim((string) $this->ask('Email address')));
         $password = $this->secret('Password');
         $passwordConfirmation = $this->secret('Confirm password');
 

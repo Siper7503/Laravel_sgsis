@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,20 +19,48 @@ class ApiAuthenticationTest extends TestCase
             'email' => $user->email,
             'password' => 'password',
         ])->assertOk()
-            ->assertJsonStructure(['message', 'user', 'token', 'token_type']);
+            ->assertJsonStructure(['message', 'user', 'token', 'token_type'])
+            ->assertJsonPath('user.id', $user->id)
+            ->assertJsonPath('user.email', $user->email)
+            ->assertJsonMissingPath('user.session_version')
+            ->assertJsonMissingPath('user.created_at')
+            ->assertJsonMissingPath('user.email_verified_at');
 
         $token = $loginResponse->json('token');
 
         $this->withToken($token)
             ->getJson('/api/user')
             ->assertOk()
-            ->assertJsonPath('user.id', $user->id);
+            ->assertJsonPath('user.id', $user->id)
+            ->assertJsonMissingPath('user.session_version')
+            ->assertJsonMissingPath('user.updated_at');
 
         $this->withToken($token)
             ->postJson('/api/logout')
             ->assertOk();
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_api_login_accepts_email_with_different_letter_case(): void
+    {
+        $user = User::factory()->create(['email' => 'agent@example.com']);
+
+        $this->postJson('/api/login', [
+            'email' => 'AGENT@EXAMPLE.COM',
+            'password' => 'password',
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.id', $user->id);
+    }
+
+    public function test_database_rejects_duplicate_email_addresses_with_different_case(): void
+    {
+        User::factory()->create(['email' => 'agent@example.com']);
+
+        $this->expectException(QueryException::class);
+
+        User::factory()->create(['email' => 'AGENT@EXAMPLE.COM']);
     }
 
     public function test_invalid_credentials_are_rejected(): void

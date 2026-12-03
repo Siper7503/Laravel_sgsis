@@ -144,11 +144,9 @@ class UserController extends Controller
     {
         Gate::authorize('viewAccessEvents', $user);
 
-        return response()->json([
-            'data' => $user->accessEvents()
-                ->with('actor:id,name,role,organizational_function')
-                ->latest('created_at')
-                ->paginate(50),
-        ]);
+        return response()->json($user->accessEvents()
+            ->with('actor:id,name,role,organizational_function')
+            ->latest('created_at')
+            ->paginate(50));
     }
 }

@@ -45,6 +45,38 @@ class UserManagementTest extends TestCase
         Notification::assertSentTo($agent, ResetPassword::class);
     }
 
+    public function test_admin_user_creation_normalizes_email_and_rejects_case_insensitive_duplicates(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+
+        $this->actingAs($admin)
+            ->postJson('/api/users', [
+                'name' => 'Agent SGSIS',
+                'email' => 'Agent.Example@Example.com',
+                'role' => 'agent',
+                'organizational_function' => 'proviseur',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.email', 'agent.example@example.com');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'agent.example@example.com',
+            'role' => UserRole::Agent->value,
+        ]);
+
+        $this->postJson('/api/users', [
+            'name' => 'Agent Doublon',
+            'email' => 'AGENT.EXAMPLE@EXAMPLE.COM',
+            'role' => 'agent',
+            'organizational_function' => 'proviseur',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+
+        $this->assertDatabaseCount('users', 2);
+    }
+
     public function test_admin_cannot_create_another_admin(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
