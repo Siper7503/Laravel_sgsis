@@ -29,11 +29,13 @@ class AnnualReportExportTest extends TestCase
         ]);
         $report = $this->createReport($admin, AnnualReportStatus::Approved);
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('annual-reports.export.pdf', $report))
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf')
             ->assertDownload('rapport-rentree-2026-2027-ETB-001.pdf');
+
+        $this->assertSame('%PDF-', substr($response->streamedContent(), 0, 5));
     }
 
     public function test_authorized_admin_can_download_an_approved_report_as_word_document(): void
@@ -144,6 +146,19 @@ class AnnualReportExportTest extends TestCase
                 ]],
                 'prive' => [],
             ],
+            'personnel_administration' => [
+                'public' => [[
+                    'fonction' => 'Conseiller d’éducation',
+                    'fonctionnaire' => ['femmes' => 2, 'hommes' => 3],
+                    'snd' => ['femmes' => 1, 'hommes' => 0],
+                    'cooperant' => ['femmes' => 0, 'hommes' => 1],
+                    'benevole' => ['femmes' => 0, 'hommes' => 0],
+                    'contractuel_etablissement' => ['femmes' => 0, 'hommes' => 1],
+                    'autres' => ['femmes' => 0, 'hommes' => 0],
+                    'postes_a_pourvoir' => 4,
+                ]],
+                'prive' => [],
+            ],
         ];
 
         $secondaryExportData = $action->handle($secondaryData, EtablissementType::Secondaire);
@@ -168,6 +183,17 @@ class AnnualReportExportTest extends TestCase
             'postes_a_pourvoir' => 2,
         ], $secondaryExportData['personnel_enseignant']['totaux']['public']);
         $this->assertArrayNotHasKey('totaux', $secondaryData['personnel_enseignant']);
+        $this->assertSame([
+            'fonctionnaire' => ['femmes' => 2, 'hommes' => 3, 'total' => 5],
+            'snd' => ['femmes' => 1, 'hommes' => 0, 'total' => 1],
+            'cooperant' => ['femmes' => 0, 'hommes' => 1, 'total' => 1],
+            'benevole' => ['femmes' => 0, 'hommes' => 0, 'total' => 0],
+            'contractuel_etablissement' => ['femmes' => 0, 'hommes' => 1, 'total' => 1],
+            'autres' => ['femmes' => 0, 'hommes' => 0, 'total' => 0],
+            'total_pourvu' => ['femmes' => 3, 'hommes' => 5, 'total' => 8],
+            'postes_a_pourvoir' => 4,
+        ], $secondaryExportData['personnel_administration']['totaux']['public']);
+        $this->assertArrayNotHasKey('totaux_calcules', $secondaryData['personnel_administration']['public'][0]);
 
         $primaryExportData = $action->handle([
             'effectifs_eleves' => [

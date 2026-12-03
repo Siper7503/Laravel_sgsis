@@ -15,6 +15,7 @@ class BuildAnnualReportExportDataAction
         $data = $this->addEdiTotals($data, $etablissementType);
         if ($etablissementType === EtablissementType::Secondaire) {
             $data = $this->addSecondaryTeachingStaffTotals($data);
+            $data = $this->addSecondaryAdministrationTotals($data);
         }
 
         $enrollment = $data['effectifs_eleves'] ?? null;
@@ -43,6 +44,137 @@ class BuildAnnualReportExportDataAction
         ];
 
         return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function addSecondaryAdministrationTotals(array $data): array
+    {
+        $staff = $data['personnel_administration'] ?? null;
+        if (! is_array($staff)) {
+            return $data;
+        }
+
+        $statusesByCategory = [
+            'public' => ['fonctionnaire', 'snd', 'cooperant', 'benevole', 'contractuel_etablissement', 'autres'],
+            'prive' => ['permanent', 'cooperant', 'benevole', 'contractuel_etablissement', 'autres'],
+        ];
+
+        foreach ($statusesByCategory as $category => $statuses) {
+            $rows = $staff[$category] ?? null;
+            if (! is_array($rows) || ! array_is_list($rows)) {
+                continue;
+            }
+
+            foreach ($rows as $index => $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $row['totaux_calcules'] = $this->administrationRowTotals($row, $statuses);
+                $rows[$index] = $row;
+            }
+
+            $data['personnel_administration'][$category] = $rows;
+            $data['personnel_administration']['totaux'][$category] = $this->administrationTotals($rows, $statuses);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  list<string>  $statuses
+     * @return array<string, mixed>
+     */
+    private function administrationRowTotals(array $row, array $statuses): array
+    {
+        $totals = [];
+        foreach ($statuses as $status) {
+            $counts = is_array($row[$status] ?? null) ? $row[$status] : [];
+            $totals[$status] = $this->genderTotals($counts);
+        }
+
+        $totals['total_pourvu'] = $this->sumGenderTotals(array_values($totals));
+        $totals['postes_a_pourvoir'] = $this->countValue($row['postes_a_pourvoir'] ?? null);
+
+        return $totals;
+    }
+
+    /**
+     * @param  array<int, mixed>  $rows
+     * @param  list<string>  $statuses
+     * @return array<string, mixed>
+     */
+    private function administrationTotals(array $rows, array $statuses): array
+    {
+        $computedRows = [];
+        foreach ($rows as $row) {
+            $computed = is_array($row) ? ($row['totaux_calcules'] ?? null) : null;
+            if (is_array($computed)) {
+                $computedRows[] = $computed;
+            }
+        }
+
+        $totals = [];
+        foreach ($statuses as $status) {
+            $totals[$status] = $this->sumComputedGenderRows($computedRows, $status);
+        }
+
+        $totals['total_pourvu'] = $this->sumGenderTotals(array_values($totals));
+        $totals['postes_a_pourvoir'] = $this->sumRows($computedRows, 'postes_a_pourvoir');
+
+        return $totals;
+    }
+
+    /**
+     * @param  array<string, mixed>  $counts
+     * @return array{femmes: int|null, hommes: int|null, total: int|null}
+     */
+    private function genderTotals(array $counts): array
+    {
+        $women = $this->countValue($counts['femmes'] ?? null);
+        $men = $this->countValue($counts['hommes'] ?? null);
+
+        return [
+            'femmes' => $women,
+            'hommes' => $men,
+            'total' => $this->sumNullableValues([$women, $men]),
+        ];
+    }
+
+    /**
+     * @param  array<int, mixed>  $totals
+     * @return array{femmes: int|null, hommes: int|null, total: int|null}
+     */
+    private function sumGenderTotals(array $totals): array
+    {
+        $validTotals = array_values(array_filter($totals, 'is_array'));
+
+        return [
+            'femmes' => $this->sumRows($validTotals, 'femmes'),
+            'hommes' => $this->sumRows($validTotals, 'hommes'),
+            'total' => $this->sumRows($validTotals, 'total'),
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{femmes: int|null, hommes: int|null, total: int|null}
+     */
+    private function sumComputedGenderRows(array $rows, string $key): array
+    {
+        $genderRows = [];
+        foreach ($rows as $row) {
+            $counts = $row[$key] ?? null;
+            if (is_array($counts)) {
+                $genderRows[] = $counts;
+            }
+        }
+
+        return $this->sumGenderTotals($genderRows);
     }
 
     /**
