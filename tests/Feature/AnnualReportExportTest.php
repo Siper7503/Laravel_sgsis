@@ -73,6 +73,15 @@ class AnnualReportExportTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_guest_cannot_download_an_approved_report(): void
+    {
+        $creator = User::factory()->create(['role' => UserRole::Superadmin]);
+        $report = $this->createReport($creator, AnnualReportStatus::Approved);
+
+        $this->get(route('annual-reports.export.pdf', $report))
+            ->assertUnauthorized();
+    }
+
     public function test_agent_cannot_export_an_approved_report_for_unassigned_establishment(): void
     {
         $agent = User::factory()->create([

@@ -36,6 +36,11 @@ class UserManagementTest extends TestCase
         $agent = User::query()->where('email', 'agent@example.com')->firstOrFail();
 
         $this->assertNotNull($agent->email_verified_at);
+        $this->assertDatabaseHas('user_access_events', [
+            'user_id' => $agent->id,
+            'actor_id' => $admin->id,
+            'action' => 'created',
+        ]);
         Notification::assertNotSentTo($agent, VerifyEmail::class);
         Notification::assertSentTo($agent, ResetPassword::class);
     }

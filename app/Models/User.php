@@ -28,6 +28,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property UserRole $role
  * @property UserFunction|null $organizational_function
  * @property bool $is_active
+ * @property int $session_version
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -41,6 +42,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    protected $attributes = [
+        'session_version' => 1,
+    ];
 
     /**
      * Establishments this agent is assigned to.
@@ -78,6 +83,26 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Access changes made to this account.
+     *
+     * @return HasMany<UserAccessEvent, $this>
+     */
+    public function accessEvents(): HasMany
+    {
+        return $this->hasMany(UserAccessEvent::class);
+    }
+
+    /**
+     * Access changes performed by this user.
+     *
+     * @return HasMany<UserAccessEvent, $this>
+     */
+    public function performedAccessEvents(): HasMany
+    {
+        return $this->hasMany(UserAccessEvent::class, 'actor_id');
+    }
+
+    /**
      * Discussions this user participates in.
      *
      * @return BelongsToMany<Discussion, $this>
@@ -101,6 +126,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'role' => UserRole::class,
             'organizational_function' => UserFunction::class,
             'is_active' => 'boolean',
+            'session_version' => 'integer',
             'two_factor_confirmed_at' => 'datetime',
         ];
     }

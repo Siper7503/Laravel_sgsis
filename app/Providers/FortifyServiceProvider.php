@@ -111,6 +111,20 @@ class FortifyServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('account-recovery', function (Request $request) {
+            $email = strtolower(trim((string) $request->input('account_email')));
+            $ip = (string) $request->ip();
+
+            return [
+                Limit::perHour(3)->by('account-recovery:email:'.hash('sha256', $email)),
+                Limit::perHour(10)->by('account-recovery:ip:'.$ip),
+            ];
+        });
+
+        RateLimiter::for('account-recovery-contact', function (Request $request) {
+            return Limit::perMinute(5)->by('account-recovery-contact:'.$request->ip());
+        });
+
         RateLimiter::for('passkeys', function (Request $request) {
             return Limit::perMinute(10)->by(
                 ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),

@@ -21,12 +21,14 @@ enum UserRole: string
     /** @return array<self> */
     public function creatableRoles(): array
     {
+        return $this->manageableRoles();
+    }
+
+    /** @return array<self> */
+    public function manageableRoles(): array
+    {
         return match ($this) {
-            self::Superadmin => [
-                self::Admin,
-                self::Agent,
-                self::Usager,
-            ],
+            self::Superadmin => [self::Admin, self::Agent, self::Usager],
             self::Admin => [self::Agent, self::Usager],
             self::Agent, self::Usager => [],
         };

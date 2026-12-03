@@ -23,11 +23,15 @@ class ReviewAnnualReportRequest extends FormRequest
         }
 
         if (
+            $this->routeIs('annual-reports.dse-review')
+            &&
             $user->role === UserRole::Admin
             && $user->organizational_function === UserFunction::DirecteurDse
         ) {
             Gate::authorize('reviewByDse', $annualReport);
         } elseif (
+            $this->routeIs('annual-reports.dgss-review')
+            &&
             $user->role === UserRole::Admin
             && $user->organizational_function === UserFunction::DirecteurDgss
         ) {

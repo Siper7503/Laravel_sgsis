@@ -79,6 +79,39 @@ class PasswordResetTest extends TestCase
         });
     }
 
+    public function test_password_reset_revokes_existing_api_tokens(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $accessToken = $user->createToken('existing-device')->accessToken;
+
+        $this->post(route('password.email'), ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user, $accessToken) {
+            $response = $this->post(route('password.update'), [
+                'token' => $notification->token,
+                'email' => $user->email,
+                'password' => 'password',
+                'password_confirmation' => 'password',
+            ]);
+
+            $response
+                ->assertSessionHasNoErrors()
+                ->assertRedirect(route('login'));
+
+            $this->assertDatabaseMissing('personal_access_tokens', [
+                'id' => $accessToken->getKey(),
+            ]);
+            $this->assertDatabaseHas('users', [
+                'id' => $user->id,
+                'session_version' => 2,
+            ]);
+
+            return true;
+        });
+    }
+
     public function test_password_cannot_be_reset_with_invalid_token(): void
     {
         $user = User::factory()->create();

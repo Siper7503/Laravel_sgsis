@@ -81,6 +81,7 @@ class SecurityTest extends TestCase
     public function test_password_can_be_updated()
     {
         $user = User::factory()->create();
+        $accessToken = $user->createToken('existing-device')->accessToken;
 
         $response = $this
             ->actingAs($user)
@@ -96,6 +97,29 @@ class SecurityTest extends TestCase
             ->assertRedirect(route('security.edit'));
 
         $this->assertTrue(Hash::check('new-password', $user->refresh()->password));
+        $this->assertSame(2, $user->session_version);
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'id' => $accessToken->getKey(),
+        ]);
+
+        $this->get(route('profile.edit'))
+            ->assertOk();
+    }
+
+    public function test_old_browser_session_is_invalidated_after_password_changes(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk();
+
+        $user->forceFill(['password' => 'new-password'])->save();
+
+        $this->get(route('profile.edit'))
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
     }
 
     public function test_correct_password_must_be_provided_to_update_password()

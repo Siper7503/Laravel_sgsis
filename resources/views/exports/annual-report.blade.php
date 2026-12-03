@@ -21,7 +21,7 @@
         Établissement : {{ $report->etablissement->nom }} ({{ $report->etablissement->code }})<br>
         Année scolaire : {{ $report->school_year }}<br>
         Type : {{ $report->etablissement->type->value }} — Statut : approuvé<br>
-        Créé par : {{ $report->creator->name }} — Approuvé le : {{ $report->updated_at?->format('d/m/Y H:i') }}
+        Créé par : {{ $report->creator->name }} — Approuvé le : {{ $report->events->first()?->created_at?->format('d/m/Y H:i') ?? 'Date indisponible' }}
     </div>
 
     @foreach ($report->data as $section => $content)

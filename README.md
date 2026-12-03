@@ -69,3 +69,19 @@ Une echeance depassee ferme automatiquement la section de depot aux nouvelles so
 Le depot reste ouvert jusqu a l heure exacte de l echeance incluse ; il ferme ensuite si la section n a pas ete rouverte.
 La reponse de l API expose `is_submission_reopened` et `submission_reopened_at` pour les Admins et les agents concernes. Elle n expose pas l identifiant du compte qui a effectue la reouverture.
 L API conserve aussi un historique immuable des creations, changements d echeance, activations/desactivations et ouvertures/fermetures de section, avec l acteur et les valeurs avant/apres. Cet historique est accessible aux Admins et Superadmins dans le detail de l echeance ; les agents ne le recoivent pas.
+
+## Gestion des comptes
+
+Les Admins et Superadmins peuvent lister les comptes relevant de leurs droits via `GET /api/users`. Un Admin peut gerer les comptes Agent et Usager ; le Superadmin peut gerer les comptes Admin, Agent et Usager. Aucun compte Superadmin ne peut etre suspendu via cette API, et un administrateur ne peut pas suspendre son propre compte.
+
+La suspension et la reactivation passent par `PATCH /api/users/{user}/access` et exigent un motif. Les evenements sont conserves dans `user_access_events` et consultables par `GET /api/users/{user}/access-events`. Chaque changement d acces revoque les jetons API et invalide les anciennes sessions web, y compris apres une reactivation.
+
+La suppression definitive d un compte depuis le profil est desactivee afin de preserver l historique des rapports et des actions administratives. L oubli du mot de passe se traite par le lien de reinitialisation envoye a l adresse e-mail du compte.
+
+### Recuperation d'un compte dont l'adresse e-mail est perdue
+
+Un utilisateur Admin, Agent ou Usager peut envoyer une demande via `POST /api/account-recovery-requests` en indiquant son nom, l'adresse actuellement associee au compte, une nouvelle adresse et un motif. La reponse est identique que le compte existe ou non. Les demandes ne sont visibles que par les Superadmins via `GET /api/account-recovery-requests`; les Admins ne peuvent ni les consulter ni les traiter.
+
+Le Superadmin verifie l'identite hors plateforme, puis approuve ou rejette la demande via `POST /api/account-recovery-requests/{accountRecoveryRequest}/review`, avec un commentaire. Une approbation envoie un lien signe a duree limitee a la nouvelle adresse. Le Superadmin peut annuler une demande approuvee via `POST /api/account-recovery-requests/{accountRecoveryRequest}/cancel` si elle semble suspecte; cela invalide immediatement son lien. En cas d'echec d'envoi ou d'expiration du lien, le Superadmin peut le renvoyer via `POST /api/account-recovery-requests/{accountRecoveryRequest}/resend-contact-verification` tant que la demande est encore ouverte. L'ouverture du lien ne modifie rien; le client doit confirmer par `POST` avec le meme lien signe. Apres confirmation, l'adresse est remplacee et marquee comme verifiee, le mot de passe existant est remplace par une valeur aleatoire inconnue, les jetons API et sessions web sont invalides, puis un lien Fortify pour definir un nouveau mot de passe est envoye. Le lien de verification du nouveau contact ne peut finaliser la demande qu'une seule fois.
+
+Les comptes Superadmin ne sont pas recuperables par cette API : leur reprise doit passer par la procedure d'exploitation et de verification de l'organisation. Aucun document d'identite n'est televerse ni stocke par SGSIS dans ce parcours. La recuperation ne reactive pas un compte suspendu. Une fois l'adresse confirmee, les anciens facteurs 2FA et passkeys sont supprimes pour permettre a l'utilisateur de les reconfigurer ; cette reinitialisation est inscrite dans l'audit du compte.

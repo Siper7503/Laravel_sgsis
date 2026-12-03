@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountSessionIsCurrent;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            EnsureAccountSessionIsCurrent::class,
         ]);
 
         $middleware->alias([

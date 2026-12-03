@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\AnnualReportSections;
+use App\AnnualReportStatus;
 use App\AnnualReportType;
 use App\EtablissementType;
 use App\Models\AnnualReport;
@@ -2151,6 +2152,67 @@ class AnnualReportWorkflowTest extends TestCase
             'to_status' => 'approved',
         ]);
         $this->assertDatabaseCount('annual_report_events', 9);
+    }
+
+    public function test_dse_dgss_and_superadmin_cannot_review_outside_their_assigned_stage(): void
+    {
+        $dse = User::factory()->create([
+            'role' => UserRole::Admin,
+            'organizational_function' => UserFunction::DirecteurDse,
+        ]);
+        $dgss = User::factory()->create([
+            'role' => UserRole::Admin,
+            'organizational_function' => UserFunction::DirecteurDgss,
+        ]);
+        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
+
+        $reportAtDse = AnnualReport::query()->create([
+            'etablissement_id' => $etablissement->id,
+            'created_by' => $dse->id,
+            'school_year' => '2026-2027',
+            'report_type' => AnnualReportType::Rentree,
+            'form_version' => 1,
+            'status' => AnnualReportStatus::SubmittedToDse,
+            'data' => [],
+        ]);
+        $reportAtDgss = AnnualReport::query()->create([
+            'etablissement_id' => Etablissement::factory()->create(['type' => 'secondaire'])->id,
+            'created_by' => $dse->id,
+            'school_year' => '2026-2027',
+            'report_type' => AnnualReportType::Rentree,
+            'form_version' => 1,
+            'status' => AnnualReportStatus::SubmittedToDgss,
+            'data' => [],
+        ]);
+
+        $this->actingAs($dse)
+            ->postJson('/api/annual-reports/'.$reportAtDse->id.'/dgss-review', [
+                'decision' => 'return',
+                'comment' => 'Retour de test.',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($dgss)
+            ->postJson('/api/annual-reports/'.$reportAtDse->id.'/dse-review', [
+                'decision' => 'forward',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($superadmin)
+            ->postJson('/api/annual-reports/'.$reportAtDgss->id.'/dgss-review', [
+                'decision' => 'approve',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportAtDse->id,
+            'status' => AnnualReportStatus::SubmittedToDse->value,
+        ]);
+        $this->assertDatabaseHas('annual_reports', [
+            'id' => $reportAtDgss->id,
+            'status' => AnnualReportStatus::SubmittedToDgss->value,
+        ]);
     }
 
     public function test_report_payload_rejects_unknown_top_level_sections(): void

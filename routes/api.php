@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AccountRecoveryController;
 use App\Http\Controllers\Api\AnnualReportController;
 use App\Http\Controllers\Api\AnnualReportDeadlineController;
 use App\Http\Controllers\Api\AnnualReportExportController;
@@ -21,6 +22,16 @@ Route::get('/test', function () {
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:api-login');
 
+Route::post('/account-recovery-requests', [AccountRecoveryController::class, 'store'])
+    ->middleware('throttle:account-recovery')
+    ->name('account-recovery.store');
+Route::get('/account-recovery-requests/{accountRecoveryRequest}/verify-contact', [AccountRecoveryController::class, 'verifyContact'])
+    ->middleware(['signed', 'throttle:account-recovery-contact'])
+    ->name('account-recovery.verify-contact');
+Route::post('/account-recovery-requests/{accountRecoveryRequest}/verify-contact', [AccountRecoveryController::class, 'confirmContact'])
+    ->middleware(['signed', 'throttle:account-recovery-contact'])
+    ->name('account-recovery.confirm-contact');
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
@@ -35,7 +46,13 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         Route::middleware('role:superadmin,admin')->group(function () {
+            Route::get('/users', [UserController::class, 'index'])
+                ->name('users.index');
             Route::post('/users', [UserController::class, 'store']);
+            Route::patch('/users/{user}/access', [UserController::class, 'updateAccess'])
+                ->name('users.access.update');
+            Route::get('/users/{user}/access-events', [UserController::class, 'accessEvents'])
+                ->name('users.access-events.index');
             Route::get('/statistiques', [StatisticsController::class, 'index'])
                 ->name('statistics.index');
 
@@ -48,6 +65,21 @@ Route::middleware('auth:sanctum')->group(function () {
                 '/etablissements/{etablissement}/agents/{agent}',
                 [EtablissementAgentController::class, 'destroy'],
             )->name('etablissements.agents.destroy');
+        });
+
+        Route::middleware('role:superadmin')->group(function () {
+            Route::get('/account-recovery-requests', [AccountRecoveryController::class, 'index'])
+                ->name('account-recovery.index');
+            Route::post('/account-recovery-requests/{accountRecoveryRequest}/review', [AccountRecoveryController::class, 'review'])
+                ->name('account-recovery.review');
+            Route::post('/account-recovery-requests/{accountRecoveryRequest}/cancel', [AccountRecoveryController::class, 'cancel'])
+                ->middleware('throttle:account-recovery-contact')
+                ->name('account-recovery.cancel');
+            Route::post(
+                '/account-recovery-requests/{accountRecoveryRequest}/resend-contact-verification',
+                [AccountRecoveryController::class, 'resendContactVerification'],
+            )->middleware('throttle:account-recovery-contact')
+                ->name('account-recovery.resend-contact-verification');
         });
 
         Route::get('/etablissements/map', [EtablissementController::class, 'map'])
