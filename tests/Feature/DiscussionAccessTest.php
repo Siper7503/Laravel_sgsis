@@ -16,7 +16,7 @@ class DiscussionAccessTest extends TestCase
     public function test_agent_can_create_discussion_with_admin_and_exchange_messages(): void
     {
         $agent = User::factory()->create(['role' => UserRole::Agent]);
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $discussionId = $this->actingAs($agent)
             ->postJson('/api/discussions', [
@@ -46,8 +46,8 @@ class DiscussionAccessTest extends TestCase
 
     public function test_superadmin_and_usager_cannot_create_or_view_discussions(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $usager = User::factory()->create(['role' => UserRole::Usager]);
         $discussion = Discussion::create(['created_by' => $admin->id, 'subject' => 'Privée']);
         $discussion->participants()->attach($admin->id);
@@ -74,7 +74,7 @@ class DiscussionAccessTest extends TestCase
 
     public function test_non_participant_cannot_view_or_send_messages_to_discussion(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create(['role' => UserRole::Agent]);
         $otherAgent = User::factory()->create(['role' => UserRole::Agent]);
         $discussion = Discussion::create(['created_by' => $agent->id, 'subject' => 'Privée']);
@@ -104,7 +104,7 @@ class DiscussionAccessTest extends TestCase
     public function test_agent_cannot_add_superadmin_as_discussion_participant(): void
     {
         $agent = User::factory()->create(['role' => UserRole::Agent]);
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         $this->actingAs($agent)
             ->postJson('/api/discussions', [

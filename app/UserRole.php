@@ -9,6 +9,11 @@ enum UserRole: string
     case Agent = 'agent';
     case Usager = 'usager';
 
+    public function requiresTwoFactorAuthentication(): bool
+    {
+        return in_array($this, [self::Superadmin, self::Admin], true);
+    }
+
     public function dashboardRouteName(): string
     {
         return match ($this) {

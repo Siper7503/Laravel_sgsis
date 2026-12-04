@@ -19,7 +19,7 @@ class AnnualReportIndexTest extends TestCase
 
     public function test_admin_can_filter_reports_by_establishment_and_arrondissement(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
@@ -47,7 +47,7 @@ class AnnualReportIndexTest extends TestCase
 
     public function test_admin_can_order_reports_by_their_submission_time(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
@@ -67,11 +67,11 @@ class AnnualReportIndexTest extends TestCase
 
     public function test_dse_and_dgss_lists_only_include_reports_in_their_workflow(): void
     {
-        $dse = User::factory()->create([
+        $dse = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
-        $dgss = User::factory()->create([
+        $dgss = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDgss,
         ]);
@@ -104,7 +104,7 @@ class AnnualReportIndexTest extends TestCase
         $this->getJson('/api/annual-reports/'.$reports[AnnualReportStatus::Approved->value]->id)
             ->assertOk();
 
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $this->actingAs($superadmin)
             ->getJson('/api/annual-reports')
             ->assertOk()

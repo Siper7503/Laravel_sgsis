@@ -23,7 +23,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_authorized_admin_can_download_an_approved_report_as_pdf(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
@@ -40,7 +40,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_authorized_admin_can_download_an_approved_report_as_word_document(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
@@ -76,7 +76,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_authorized_admin_can_download_an_approved_report_as_excel_workbook(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
@@ -284,7 +284,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_pdf_template_renders_nested_report_values(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $report = $this->createReport($admin, AnnualReportStatus::Approved);
 
         $this->view('exports.annual-report', [
@@ -298,7 +298,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_pdf_template_renders_columns_that_appear_after_the_first_list_row(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $report = $this->createReport($admin, AnnualReportStatus::Approved);
         $report->data = [
             'organisation_pedagogique' => [
@@ -318,7 +318,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_draft_report_cannot_be_exported(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Superadmin,
         ]);
         $report = $this->createReport($admin, AnnualReportStatus::Draft);
@@ -330,7 +330,7 @@ class AnnualReportExportTest extends TestCase
 
     public function test_guest_cannot_download_an_approved_report(): void
     {
-        $creator = User::factory()->create(['role' => UserRole::Superadmin]);
+        $creator = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $report = $this->createReport($creator, AnnualReportStatus::Approved);
 
         $this->get(route('annual-reports.export.pdf', $report))

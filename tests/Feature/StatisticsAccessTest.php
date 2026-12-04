@@ -15,7 +15,7 @@ class StatisticsAccessTest extends TestCase
 
     public function test_admin_can_view_aggregated_establishment_and_report_statistics(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $primary = Etablissement::factory()->create([
             'type' => 'primaire',
             'actif' => true,
@@ -30,7 +30,7 @@ class StatisticsAccessTest extends TestCase
         ]);
         User::factory()->create(['role' => UserRole::Agent]);
         User::factory()->create(['role' => UserRole::Usager]);
-        User::factory()->create(['role' => UserRole::Superadmin]);
+        User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         AnnualReport::create([
             'etablissement_id' => $primary->id,
             'created_by' => $admin->id,
@@ -73,7 +73,7 @@ class StatisticsAccessTest extends TestCase
 
     public function test_superadmin_can_view_statistics_when_no_records_exist(): void
     {
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         $this->actingAs($superadmin)
             ->getJson('/api/statistiques')

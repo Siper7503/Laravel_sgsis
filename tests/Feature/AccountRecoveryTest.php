@@ -22,7 +22,7 @@ class AccountRecoveryTest extends TestCase
 
     public function test_public_request_returns_the_same_response_for_unknown_and_superadmin_accounts(): void
     {
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $payload = [
             'requester_name' => 'Mohamed OUATTARA',
             'account_email' => 'unknown@example.test',
@@ -67,7 +67,7 @@ class AccountRecoveryTest extends TestCase
 
     public function test_admin_cannot_view_or_review_recovery_requests(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $recoveryRequest = AccountRecoveryRequest::factory()->create();
 
         $this->actingAs($admin)
@@ -84,7 +84,7 @@ class AccountRecoveryTest extends TestCase
 
     public function test_superadmin_recovery_request_list_uses_the_standard_pagination_envelope(): void
     {
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $recoveryRequest = AccountRecoveryRequest::factory()->create();
 
         $this->actingAs($superadmin)
@@ -97,7 +97,7 @@ class AccountRecoveryTest extends TestCase
     public function test_superadmin_approval_sends_contact_verification_and_is_audited(): void
     {
         Notification::fake();
-        $reviewer = User::factory()->create(['role' => UserRole::Superadmin]);
+        $reviewer = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $recoveryRequest = AccountRecoveryRequest::factory()->create();
 
         $this->actingAs($reviewer)
@@ -132,7 +132,7 @@ class AccountRecoveryTest extends TestCase
     public function test_rejecting_a_request_does_not_send_a_message_to_the_proposed_contact(): void
     {
         Notification::fake();
-        $reviewer = User::factory()->create(['role' => UserRole::Superadmin]);
+        $reviewer = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $recoveryRequest = AccountRecoveryRequest::factory()->create();
 
         $this->actingAs($reviewer)
@@ -154,7 +154,7 @@ class AccountRecoveryTest extends TestCase
     public function test_superadmin_can_resend_an_expired_contact_verification_link_while_request_is_open(): void
     {
         Notification::fake();
-        $reviewer = User::factory()->create(['role' => UserRole::Superadmin]);
+        $reviewer = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $recoveryRequest = AccountRecoveryRequest::factory()->create([
             'status' => AccountRecoveryStatus::AwaitingContactVerification,
             'reviewed_by' => $reviewer->id,
@@ -178,7 +178,7 @@ class AccountRecoveryTest extends TestCase
 
     public function test_superadmin_can_cancel_approved_recovery_and_invalidate_its_signed_link(): void
     {
-        $reviewer = User::factory()->create(['role' => UserRole::Superadmin]);
+        $reviewer = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $recoveryRequest = AccountRecoveryRequest::factory()->create([
             'status' => AccountRecoveryStatus::AwaitingContactVerification,
             'reviewed_by' => $reviewer->id,
@@ -216,7 +216,7 @@ class AccountRecoveryTest extends TestCase
     public function test_signed_contact_verification_changes_email_rotates_credentials_and_sends_password_reset(): void
     {
         Notification::fake();
-        $reviewer = User::factory()->create(['role' => UserRole::Superadmin]);
+        $reviewer = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $user = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,

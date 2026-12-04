@@ -2100,11 +2100,11 @@ class AnnualReportWorkflowTest extends TestCase
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
         ]);
-        $dse = User::factory()->create([
+        $dse = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
-        $dgss = User::factory()->create([
+        $dgss = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDgss,
         ]);
@@ -2210,15 +2210,15 @@ class AnnualReportWorkflowTest extends TestCase
 
     public function test_dse_dgss_and_superadmin_cannot_review_outside_their_assigned_stage(): void
     {
-        $dse = User::factory()->create([
+        $dse = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
-        $dgss = User::factory()->create([
+        $dgss = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDgss,
         ]);
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $etablissement = Etablissement::factory()->create(['type' => 'secondaire']);
 
         $reportAtDse = AnnualReport::query()->create([

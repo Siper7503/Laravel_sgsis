@@ -3,10 +3,12 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\User;
+use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
+use Laravel\Fortify\Fortify;
 use Tests\TestCase;
 
 class SecurityTest extends TestCase
@@ -54,6 +56,34 @@ class SecurityTest extends TestCase
             ->get(route('security.edit'));
 
         $response->assertRedirect(route('password.confirm'));
+    }
+
+    public function test_admin_without_confirmed_two_factor_is_redirected_to_security_setup(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertRedirect(route('security.edit'));
+    }
+
+    public function test_privileged_user_cannot_disable_two_factor_authentication(): void
+    {
+        $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt('test-secret'),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode(['recovery-code'], JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $this->actingAs($admin)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->delete(route('two-factor.disable'))
+            ->assertSessionHasErrors('two_factor');
+
+        $this->assertNotNull($admin->refresh()->two_factor_confirmed_at);
     }
 
     public function test_security_page_renders_without_two_factor_when_feature_is_disabled()

@@ -15,14 +15,14 @@ class UserAccessTest extends TestCase
 
     public function test_admin_can_list_only_agents_and_usagers_and_filter_the_results(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
         ]);
         $usager = User::factory()->create(['role' => UserRole::Usager]);
-        $otherAdmin = User::factory()->create(['role' => UserRole::Admin]);
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $otherAdmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         $this->actingAs($admin)
             ->getJson('/api/users?role=agent&is_active=1')
@@ -41,7 +41,7 @@ class UserAccessTest extends TestCase
 
     public function test_superadmin_can_suspend_agent_revoking_tokens_and_recording_the_reason(): void
     {
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
@@ -81,7 +81,7 @@ class UserAccessTest extends TestCase
 
     public function test_admin_can_reactivate_an_agent_and_each_change_is_audited(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::DirecteurEcole,
@@ -111,9 +111,9 @@ class UserAccessTest extends TestCase
 
     public function test_admin_cannot_change_an_admin_or_superadmin_account(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
-        $otherAdmin = User::factory()->create(['role' => UserRole::Admin]);
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
+        $otherAdmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         foreach ([$otherAdmin, $superadmin] as $target) {
             $this->actingAs($admin)
@@ -129,7 +129,7 @@ class UserAccessTest extends TestCase
 
     public function test_administrator_cannot_suspend_their_own_account(): void
     {
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         $this->actingAs($superadmin)
             ->patchJson('/api/users/'.$superadmin->id.'/access', [
@@ -146,8 +146,8 @@ class UserAccessTest extends TestCase
 
     public function test_superadmin_cannot_suspend_another_superadmin_account(): void
     {
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
-        $otherSuperadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
+        $otherSuperadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         $this->actingAs($superadmin)
             ->patchJson('/api/users/'.$otherSuperadmin->id.'/access', [
@@ -164,7 +164,7 @@ class UserAccessTest extends TestCase
 
     public function test_reactivation_does_not_restore_a_session_from_before_suspension(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
@@ -188,7 +188,7 @@ class UserAccessTest extends TestCase
 
     public function test_access_change_requires_a_reason(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,

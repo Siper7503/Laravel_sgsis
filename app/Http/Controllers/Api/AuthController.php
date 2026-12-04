@@ -36,6 +36,16 @@ class AuthController extends Controller
             ]);
         }
 
+        if ($user->role->requiresTwoFactorAuthentication() && ! $user->hasEnabledTwoFactorAuthentication()) {
+            $user->tokens()->delete();
+
+            return response()->json([
+                'message' => 'Configurez et confirmez la double authentification avant de vous connecter à l’API.',
+                'code' => 'two_factor_setup_required',
+                'setup_url' => route('security.edit'),
+            ], 403);
+        }
+
         if ($user->hasEnabledTwoFactorAuthentication()) {
             $challengeToken = Str::random(64);
 

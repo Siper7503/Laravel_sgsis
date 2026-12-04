@@ -17,7 +17,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_map_search_returns_all_matching_geolocated_establishments(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $matching = Etablissement::factory()->create([
             'nom' => 'École de Karpala',
             'arrondissement' => 'Bogodogo',
@@ -81,7 +81,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_must_set_establishment_status(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/etablissements', [
@@ -95,7 +95,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_can_create_an_establishment_without_coordinates(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/etablissements', [
@@ -118,7 +118,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_must_provide_both_coordinates_together(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/etablissements', [
@@ -136,7 +136,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_can_create_an_establishment_with_valid_coordinates(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/etablissements', [
@@ -160,7 +160,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_can_review_establishment_audit_history_but_agent_cannot(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create(['role' => UserRole::Agent]);
 
         $etablissementId = $this->actingAs($admin)
@@ -193,7 +193,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_deletion_keeps_establishment_audit_history(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $etablissement = Etablissement::factory()->create(['nom' => 'Etablissement supprime']);
 
         $this->actingAs($admin)
@@ -214,7 +214,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_cannot_update_only_one_coordinate(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $etablissement = Etablissement::factory()->create([
             'latitude' => 12.0,
             'longitude' => -1.0,
@@ -234,7 +234,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_agent_can_be_assigned_to_an_establishment_without_coordinates(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
@@ -266,7 +266,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_can_remove_an_agent_assignment_when_legacy_establishment_has_no_coordinates(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
@@ -390,7 +390,7 @@ class EtablissementAccessTest extends TestCase
 
     public function test_admin_cannot_delete_establishment_with_reports_or_their_history(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $etablissement = Etablissement::factory()->create();
         $creator = User::factory()->create([
             'role' => UserRole::Agent,

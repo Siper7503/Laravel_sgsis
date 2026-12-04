@@ -10,7 +10,9 @@ use App\Http\Controllers\Api\EtablissementAgentController;
 use App\Http\Controllers\Api\EtablissementController;
 use App\Http\Controllers\Api\EtablissementEventController;
 use App\Http\Controllers\Api\StatisticsController;
+use App\Http\Controllers\Api\TwoFactorRecoveryController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Middleware\EnsurePrivilegedUserHasTwoFactorEnabled;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/test', function () {
@@ -29,6 +31,15 @@ Route::post('/two-factor-challenge', [AuthController::class, 'completeTwoFactorC
 Route::post('/account-recovery-requests', [AccountRecoveryController::class, 'store'])
     ->middleware('throttle:account-recovery')
     ->name('account-recovery.store');
+Route::post('/two-factor-recovery-requests', [TwoFactorRecoveryController::class, 'store'])
+    ->middleware('throttle:account-recovery')
+    ->name('two-factor-recovery.store');
+Route::get('/two-factor-recovery-requests/{twoFactorRecoveryRequest}/confirm', [TwoFactorRecoveryController::class, 'confirmPage'])
+    ->middleware(['signed', 'throttle:account-recovery-contact'])
+    ->name('two-factor-recovery.confirm');
+Route::post('/two-factor-recovery-requests/{twoFactorRecoveryRequest}/confirm', [TwoFactorRecoveryController::class, 'confirm'])
+    ->middleware(['signed', 'throttle:account-recovery-contact'])
+    ->name('two-factor-recovery.complete');
 Route::get('/account-recovery-requests/{accountRecoveryRequest}/verify-contact', [AccountRecoveryController::class, 'verifyContact'])
     ->middleware(['signed', 'throttle:account-recovery-contact'])
     ->name('account-recovery.verify-contact');
@@ -39,7 +50,7 @@ Route::post('/account-recovery-requests/{accountRecoveryRequest}/verify-contact'
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
-    Route::middleware(['active', 'verified'])->group(function () {
+    Route::middleware(['active', 'verified', EnsurePrivilegedUserHasTwoFactorEnabled::class])->group(function () {
         Route::get('/user', [AuthController::class, 'me']);
 
         Route::middleware('role:admin,agent')->group(function () {
@@ -76,6 +87,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::middleware('role:superadmin')->group(function () {
             Route::get('/account-recovery-requests', [AccountRecoveryController::class, 'index'])
                 ->name('account-recovery.index');
+            Route::get('/two-factor-recovery-requests', [TwoFactorRecoveryController::class, 'index'])
+                ->name('two-factor-recovery.index');
+            Route::post('/two-factor-recovery-requests/{twoFactorRecoveryRequest}/review', [TwoFactorRecoveryController::class, 'review'])
+                ->name('two-factor-recovery.review');
             Route::post('/account-recovery-requests/{accountRecoveryRequest}/review', [AccountRecoveryController::class, 'review'])
                 ->name('account-recovery.review');
             Route::post('/account-recovery-requests/{accountRecoveryRequest}/cancel', [AccountRecoveryController::class, 'cancel'])

@@ -24,7 +24,7 @@ class CreateSuperadminCommand extends Command
         }
 
         if (User::query()->where('role', UserRole::Superadmin->value)->exists()) {
-            $this->error('A superadmin account already exists.');
+            $this->error('A superadmin account already exists. Use sgsis:replace-superadmin only when retiring a provisional account.');
 
             return self::FAILURE;
         }

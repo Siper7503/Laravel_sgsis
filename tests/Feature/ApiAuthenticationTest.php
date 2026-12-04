@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\UserRole;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -96,6 +97,35 @@ class ApiAuthenticationTest extends TestCase
             'email' => $user->email,
             'password' => 'password',
         ])->assertUnprocessable();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_admin_must_confirm_two_factor_before_receiving_an_api_token(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+
+        $this->postJson('/api/login', [
+            'email' => $admin->email,
+            'password' => 'password',
+        ])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'two_factor_setup_required')
+            ->assertJsonPath('setup_url', route('security.edit'))
+            ->assertJsonMissingPath('token');
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_existing_privileged_api_tokens_are_revoked_when_two_factor_is_missing(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin->createToken('legacy-token');
+
+        $this->actingAs($superadmin, 'sanctum')
+            ->getJson('/api/user')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'two_factor_setup_required');
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }

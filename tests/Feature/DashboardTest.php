@@ -30,7 +30,7 @@ class DashboardTest extends TestCase
 
     public function test_admins_share_the_admin_dashboard(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->get(route('dashboard'))

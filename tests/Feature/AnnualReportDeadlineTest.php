@@ -21,7 +21,7 @@ class AnnualReportDeadlineTest extends TestCase
     public function test_admin_can_create_and_reopen_an_overdue_submission_section(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 1)->setTime(18, 0));
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);
@@ -85,7 +85,7 @@ class AnnualReportDeadlineTest extends TestCase
     public function test_function_specific_deadline_takes_precedence_over_general_deadline(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 1)->setTime(18, 0));
-        $admin = User::factory()->create([
+        $admin = User::factory()->withTwoFactor()->create([
             'role' => UserRole::Admin,
             'organizational_function' => UserFunction::DirecteurDse,
         ]);

@@ -19,7 +19,7 @@ class UserManagementTest extends TestCase
     public function test_admin_can_create_an_active_verified_agent_and_send_a_password_setup_link(): void
     {
         Notification::fake();
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $response = $this->actingAs($admin)->postJson('/api/users', [
             'name' => 'Agent SGSIS',
@@ -48,7 +48,7 @@ class UserManagementTest extends TestCase
     public function test_admin_user_creation_normalizes_email_and_rejects_case_insensitive_duplicates(): void
     {
         Notification::fake();
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/users', [
@@ -79,7 +79,7 @@ class UserManagementTest extends TestCase
 
     public function test_admin_cannot_create_another_admin(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/users', [
@@ -115,7 +115,7 @@ class UserManagementTest extends TestCase
 
     public function test_admin_can_assign_an_agent_to_an_establishment(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::Proviseur,
@@ -135,7 +135,7 @@ class UserManagementTest extends TestCase
     public function test_superadmin_can_create_admin_accounts_with_administrative_functions(): void
     {
         Notification::fake();
-        $superadmin = User::factory()->create(['role' => UserRole::Superadmin]);
+        $superadmin = User::factory()->withTwoFactor()->create(['role' => UserRole::Superadmin]);
 
         $response = $this->actingAs($superadmin)->postJson('/api/users', [
             'name' => 'Directrice DSE',
@@ -157,7 +157,7 @@ class UserManagementTest extends TestCase
 
     public function test_admin_cannot_assign_an_administrative_function_to_an_agent(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
 
         $this->actingAs($admin)
             ->postJson('/api/users', [
@@ -176,7 +176,7 @@ class UserManagementTest extends TestCase
 
     public function test_agent_function_must_match_establishment_type_when_assigned(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
         $agent = User::factory()->create([
             'role' => UserRole::Agent,
             'organizational_function' => UserFunction::DirecteurEcole,
