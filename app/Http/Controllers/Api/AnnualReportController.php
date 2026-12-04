@@ -106,8 +106,11 @@ class AnnualReportController extends Controller
             ->when(
                 isset($validated['submission_order']),
                 fn (Builder $query): Builder => $query
-                    ->orderByRaw('submitted_at IS NULL ASC')
-                    ->orderBy('submitted_at', $validated['submission_order'])
+                    ->orderByRaw(
+                        $validated['submission_order'] === 'asc'
+                            ? 'submitted_at ASC NULLS LAST'
+                            : 'submitted_at DESC NULLS LAST',
+                    )
                     ->orderBy('id', $validated['submission_order']),
                 fn (Builder $query): Builder => $query->orderByDesc('school_year')->orderByDesc('id'),
             );
