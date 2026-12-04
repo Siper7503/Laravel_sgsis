@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\DiscussionController;
 use App\Http\Controllers\Api\EtablissementAgentController;
 use App\Http\Controllers\Api\EtablissementController;
 use App\Http\Controllers\Api\EtablissementEventController;
+use App\Http\Controllers\Api\EtablissementImportController;
 use App\Http\Controllers\Api\StatisticsController;
 use App\Http\Controllers\Api\TwoFactorRecoveryController;
 use App\Http\Controllers\Api\UserController;
@@ -61,6 +62,9 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         Route::middleware('role:superadmin,admin')->group(function () {
+            Route::post('/etablissements/import', EtablissementImportController::class)
+                ->middleware('throttle:10,1')
+                ->name('etablissements.import');
             Route::get('/etablissement-events', [EtablissementEventController::class, 'index'])
                 ->name('etablissement-events.index');
             Route::get('/users', [UserController::class, 'index'])

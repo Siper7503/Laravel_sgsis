@@ -26,6 +26,12 @@ Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suiven
 
 Les créations, modifications, activations/désactivations, suppressions et affectations/retraits d’agents sont historisés avec l’acteur et les changements. Seuls les comptes Admin et Superadmin peuvent consulter cet historique via `GET /api/etablissement-events?etablissement_id={id}`. Les événements restent consultables par identifiant d’établissement après sa suppression; ils ne bloquent donc pas la suppression d’une structure sans rapport annuel.
 
+## Import groupé des établissements
+
+Les comptes Admin et Superadmin peuvent importer un fichier CSV ou Excel `.xlsx` dans le module Établissements via `POST /api/etablissements/import` (multipart : `file`, `dry_run`). Par défaut, `dry_run` vaut `true` : l’API vérifie et prévisualise jusqu’à 1 000 lignes sans rien enregistrer. Après correction des erreurs, le client renvoie le fichier avec `dry_run=false` pour créer le lot. L’import est atomique : si une ligne est invalide ou si un code administratif existe déjà, aucune structure n’est créée. Chaque établissement importé reçoit une entrée d’audit.
+
+Le fichier utilise une première feuille pour Excel, ou des colonnes séparées par virgules ou points-virgules pour CSV. Les en-têtes sont `code`, `nom`, `type`, `statut`, `arrondissement`, `adresse`, `latitude`, `longitude`, `telephone`, `email`, `actif`. Seuls `code`, `nom`, `type` (`primaire` ou `secondaire`) et `statut` (`public` ou `prive`) sont obligatoires. Le code administratif doit être conservé comme texte dans Excel afin de préserver les zéros initiaux. La taille maximale est de 10 Mo.
+
 La mise à jour d'un brouillon via `PUT` ou `PATCH /api/annual-reports/{annualReport}` accepte des rubriques et champs partiels. Les objets imbriqués conservent les champs non transmis; chaque liste explicitement envoyée remplace entièrement l'ancienne liste. Une rubrique ou une liste omise reste inchangée.
 
 Les établissements portent un statut public ou privé, défini par l’administration. Les fiches historiques peuvent rester sans statut jusqu’à leur mise à jour. La rubrique financière du rapport annuel est disponible uniquement pour un établissement public (primaire ou secondaire) et compare l’exercice précédent aux prévisions de l’exercice en cours.
