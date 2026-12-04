@@ -119,6 +119,30 @@ class AnnualReportExportTest extends TestCase
     public function test_export_data_calculates_primary_and_secondary_enrollment_totals(): void
     {
         $action = new BuildAnnualReportExportDataAction;
+        $supportJobNames = [
+            'gardien_vigile',
+            'agent_liaison',
+            'cantiniere',
+            'chauffeur',
+            'reprographe',
+            'manoeuvre',
+        ];
+        $emptySupportJobs = array_fill_keys($supportJobNames, ['femmes' => 0, 'hommes' => 0]);
+        $publicSupportRows = array_fill_keys(
+            ['agent_public', 'agent_communal', 'contractuel_volontaire'],
+            [...$emptySupportJobs, 'autres' => []],
+        );
+        $publicSupportRows['agent_public']['gardien_vigile'] = ['femmes' => 1, 'hommes' => 2];
+        $publicSupportRows['agent_public']['agent_liaison'] = ['femmes' => 0, 'hommes' => 1];
+        $publicSupportRows['agent_public']['autres'] = [[
+            'designation' => 'Agent de sécurité',
+            'femmes' => 1,
+            'hommes' => 0,
+        ]];
+        $privateSupportRows = array_fill_keys(
+            ['agent_public', 'agent_communal', 'contractuel_volontaire'],
+            [...$emptySupportJobs, 'autres' => []],
+        );
         $secondaryData = [
             'effectifs_eleves' => [
                 'post_primaire' => [
@@ -159,6 +183,26 @@ class AnnualReportExportTest extends TestCase
                 ]],
                 'prive' => [],
             ],
+            'personnels_specifiques' => [
+                'public' => [
+                    'bibliothecaires' => ['femmes' => 1, 'hommes' => 0],
+                    'techniciens_superieurs_labo_atelier' => ['femmes' => 2, 'hommes' => 1],
+                    'laborantins' => ['femmes' => 0, 'hommes' => 3],
+                    'agents_action_sociale' => ['femmes' => 1, 'hommes' => 1],
+                    'personnel_medico_scolaire' => ['femmes' => 2, 'hommes' => 2],
+                ],
+                'prive' => [
+                    'bibliothecaires' => ['femmes' => 0, 'hommes' => 0],
+                    'techniciens_superieurs_labo_atelier' => ['femmes' => 0, 'hommes' => 0],
+                    'laborantins' => ['femmes' => 0, 'hommes' => 0],
+                    'agents_action_sociale' => ['femmes' => 0, 'hommes' => 0],
+                    'personnel_medico_scolaire' => ['femmes' => 0, 'hommes' => 0],
+                ],
+            ],
+            'personnels_appui_soutien' => [
+                'public' => $publicSupportRows,
+                'prive' => $privateSupportRows,
+            ],
         ];
 
         $secondaryExportData = $action->handle($secondaryData, EtablissementType::Secondaire);
@@ -194,6 +238,20 @@ class AnnualReportExportTest extends TestCase
             'postes_a_pourvoir' => 4,
         ], $secondaryExportData['personnel_administration']['totaux']['public']);
         $this->assertArrayNotHasKey('totaux_calcules', $secondaryData['personnel_administration']['public'][0]);
+        $this->assertSame(
+            ['femmes' => 6, 'hommes' => 7, 'total' => 13],
+            $secondaryExportData['personnels_specifiques']['totaux']['public']['total'],
+        );
+        $this->assertArrayNotHasKey('totaux', $secondaryData['personnels_specifiques']);
+        $this->assertSame(
+            ['femmes' => 2, 'hommes' => 3, 'total' => 5],
+            $secondaryExportData['personnels_appui_soutien']['totaux']['public']['agent_public']['total'],
+        );
+        $this->assertSame(
+            ['femmes' => 2, 'hommes' => 3, 'total' => 5],
+            $secondaryExportData['personnels_appui_soutien']['totaux']['public']['total']['total'],
+        );
+        $this->assertArrayNotHasKey('totaux', $secondaryData['personnels_appui_soutien']);
 
         $primaryExportData = $action->handle([
             'effectifs_eleves' => [

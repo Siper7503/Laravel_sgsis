@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\RecordEtablissementEventAction;
 use App\EtablissementType;
 use App\Http\Controllers\Controller;
 use App\Models\Etablissement;
@@ -10,11 +11,14 @@ use App\UserRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class EtablissementController extends Controller
 {
+    public function __construct(private RecordEtablissementEventAction $recordEvent) {}
+
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', Etablissement::class);
@@ -106,7 +110,18 @@ class EtablissementController extends Controller
             'actif' => ['sometimes', 'boolean'],
         ]);
 
-        $etablissement = Etablissement::create($validated);
+        $etablissement = DB::transaction(function () use ($validated, $request): Etablissement {
+            $etablissement = Etablissement::create($validated);
+            $changes = [];
+
+            foreach ($validated as $field => $value) {
+                $changes[$field] = ['from' => null, 'to' => $value];
+            }
+
+            $this->recordEvent->handle($etablissement, $this->authenticatedActor($request), 'created', $changes);
+
+            return $etablissement;
+        });
 
         return response()->json([
             'message' => 'Etablissement cree avec succes.',
@@ -167,7 +182,44 @@ class EtablissementController extends Controller
             'actif' => ['sometimes', 'boolean'],
         ]);
 
-        $etablissement->update($validated);
+        $etablissement = DB::transaction(function () use ($etablissement, $validated, $request): Etablissement {
+            $etablissement = Etablissement::query()
+                ->lockForUpdate()
+                ->whereKey($etablissement->getKey())
+                ->firstOrFail();
+            /** @var array<string, mixed> $before */
+            $before = [];
+
+            foreach (array_keys($validated) as $key) {
+                $field = (string) $key;
+                $before[$field] = $etablissement->getAttribute($field);
+            }
+
+            $etablissement->update($validated);
+            $etablissement->refresh();
+            /** @var array<string, mixed> $changes */
+            $changes = [];
+
+            foreach (array_keys($validated) as $key) {
+                $field = (string) $key;
+                $after = $etablissement->getAttribute($field);
+                if ($before[$field] !== $after) {
+                    $changes[$field] = ['from' => $before[$field], 'to' => $after];
+                }
+            }
+
+            if ($changes !== []) {
+                $action = match (true) {
+                    array_key_exists('actif', $changes) => $changes['actif']['to'] ? 'activated' : 'deactivated',
+                    array_key_exists('latitude', $changes) || array_key_exists('longitude', $changes) => 'location_updated',
+                    default => 'updated',
+                };
+
+                $this->recordEvent->handle($etablissement, $this->authenticatedActor($request), $action, $changes);
+            }
+
+            return $etablissement;
+        });
 
         return response()->json([
             'message' => 'Etablissement mis a jour avec succes.',
@@ -186,7 +238,15 @@ class EtablissementController extends Controller
             ], 409);
         }
 
-        $etablissement->delete();
+        DB::transaction(function () use ($etablissement, $request): void {
+            $etablissement = Etablissement::query()
+                ->lockForUpdate()
+                ->whereKey($etablissement->getKey())
+                ->firstOrFail();
+
+            $this->recordEvent->handle($etablissement, $this->authenticatedActor($request), 'deleted');
+            $etablissement->delete();
+        });
 
         return response()->json([
             'message' => 'Etablissement supprime avec succes.',
@@ -203,5 +263,13 @@ class EtablissementController extends Controller
         ) {
             abort(404);
         }
+    }
+
+    private function authenticatedActor(Request $request): User
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        return $user;
     }
 }

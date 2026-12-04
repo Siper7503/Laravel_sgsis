@@ -57,6 +57,16 @@ class Etablissement extends Model
         return $this->hasMany(AnnualReport::class);
     }
 
+    /**
+     * Establishment changes recorded for administrative audit.
+     *
+     * @return HasMany<EtablissementEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(EtablissementEvent::class);
+    }
+
     protected function casts(): array
     {
         return [

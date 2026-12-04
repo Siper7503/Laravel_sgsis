@@ -6,6 +6,10 @@ Application Laravel de gestion et de suivi des infrastructures scolaires, avec u
 
 Les endpoints qui renvoient une liste paginée exposent au premier niveau JSON les clés du paginateur Laravel : `data`, `current_page`, `per_page`, `total`, `links` et les URL de navigation. Les détails contenant une pagination imbriquée (par exemple les messages d'une discussion) gardent cette pagination dans leur propriété correspondante.
 
+## Tests et CI
+
+SQLite n'est pas un moteur requis par l'application; il est configuré dans `phpunit.xml` comme option locale légère pour les tests. Le workflow GitHub Actions exécute la suite complète sur un service PostgreSQL isolé afin de vérifier le même moteur que celui utilisé par l'application. Ce service de test ne contient pas les données locales et est détruit à la fin du job.
+
 ## Consultation des rapports
 
 L'API `GET /api/annual-reports` accepte les filtres `etablissement_id` et `arrondissement`. Le parametre `submission_order=asc|desc` trie les rapports par la date de leur derniere transmission a la DSE. La reponse inclut cette date dans `submitted_at` et l'arrondissement de l'etablissement.
@@ -14,9 +18,13 @@ Les listes et l'acces direct aux rapports sont limites selon la fonction de l'ad
 
 ## Rapports annuels
 
-Les rapports approuvés sont téléchargeables en PDF, Word et Excel. Les exports reprennent les rubriques enregistrées, y compris leurs listes et champs imbriqués, via `GET /api/annual-reports/{annualReport}/export/pdf`, `GET /api/annual-reports/{annualReport}/export/word` et `GET /api/annual-reports/{annualReport}/export/excel`. Les totaux des effectifs d’élèves et des EDI par niveau et par cycle sont calculés lors de l’export à partir des nombres saisis. Pour le secondaire, les totaux des enseignants par statut, sexe et postes à pourvoir sont également dérivés des lignes par discipline; ceux du personnel administratif sont calculés par fonction, statut d’emploi et sexe. Ces résultats calculés ne sont pas ajoutés aux données enregistrées du rapport.
+Les rapports approuvés sont téléchargeables en PDF, Word et Excel. Les exports reprennent les rubriques enregistrées, y compris leurs listes et champs imbriqués, via `GET /api/annual-reports/{annualReport}/export/pdf`, `GET /api/annual-reports/{annualReport}/export/word` et `GET /api/annual-reports/{annualReport}/export/excel`. Les totaux des effectifs d’élèves et des EDI par niveau et par cycle sont calculés lors de l’export à partir des nombres saisis. Pour le secondaire, les totaux des enseignants par statut, sexe et postes à pourvoir sont dérivés des lignes par discipline; ceux du personnel administratif sont calculés par fonction, statut d’emploi et sexe, ceux des personnels spécifiques par catégorie et sexe, et ceux des personnels d’appui et de soutien par fonction, statut d’emploi et sexe. Ces résultats calculés ne sont pas ajoutés aux données enregistrées du rapport.
 
 Les rapports de rentrée et de sortie sont enregistrés en brouillon puis suivent un workflow de soumission et de validation. Les règles de saisie varient selon le type de structure scolaire.
+
+## Historique des établissements
+
+Les créations, modifications, activations/désactivations, suppressions et affectations/retraits d’agents sont historisés avec l’acteur et les changements. Seuls les comptes Admin et Superadmin peuvent consulter cet historique via `GET /api/etablissement-events?etablissement_id={id}`. Les événements restent consultables par identifiant d’établissement après sa suppression; ils ne bloquent donc pas la suppression d’une structure sans rapport annuel.
 
 La mise à jour d'un brouillon via `PUT` ou `PATCH /api/annual-reports/{annualReport}` accepte des rubriques et champs partiels. Les objets imbriqués conservent les champs non transmis; chaque liste explicitement envoyée remplace entièrement l'ancienne liste. Une rubrique ou une liste omise reste inchangée.
 

@@ -158,6 +158,60 @@ class EtablissementAccessTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_review_establishment_audit_history_but_agent_cannot(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $agent = User::factory()->create(['role' => UserRole::Agent]);
+
+        $etablissementId = $this->actingAs($admin)
+            ->postJson('/api/etablissements', [
+                'code' => 'ETB-AUDIT-001',
+                'nom' => 'Etablissement suivi',
+                'type' => 'secondaire',
+                'statut' => 'public',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->putJson('/api/etablissements/'.$etablissementId, [
+            'telephone' => '+226 70 00 00 00',
+        ])->assertOk();
+
+        $this->getJson('/api/etablissement-events?etablissement_id='.$etablissementId)
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.action', 'updated')
+            ->assertJsonPath('data.0.actor.id', $admin->id)
+            ->assertJsonPath('data.0.changes.telephone.to', '+226 70 00 00 00')
+            ->assertJsonPath('data.1.action', 'created')
+            ->assertJsonPath('data.1.etablissement_snapshot.code', 'ETB-AUDIT-001');
+
+        $this->actingAs($agent)
+            ->getJson('/api/etablissement-events?etablissement_id='.$etablissementId)
+            ->assertForbidden();
+    }
+
+    public function test_deletion_keeps_establishment_audit_history(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $etablissement = Etablissement::factory()->create(['nom' => 'Etablissement supprime']);
+
+        $this->actingAs($admin)
+            ->deleteJson('/api/etablissements/'.$etablissement->id)
+            ->assertOk();
+
+        $this->getJson('/api/etablissement-events?etablissement_id='.$etablissement->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.action', 'deleted')
+            ->assertJsonPath('data.0.etablissement_snapshot.nom', 'Etablissement supprime');
+
+        $this->assertDatabaseHas('etablissement_events', [
+            'etablissement_id' => $etablissement->id,
+            'action' => 'deleted',
+        ]);
+    }
+
     public function test_admin_cannot_update_only_one_coordinate(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
@@ -195,9 +249,18 @@ class EtablissementAccessTest extends TestCase
             ->postJson('/api/etablissements/'.$etablissement->id.'/agents/'.$agent->id)
             ->assertCreated();
 
+        $this->actingAs($admin)
+            ->postJson('/api/etablissements/'.$etablissement->id.'/agents/'.$agent->id)
+            ->assertCreated();
+
         $this->assertDatabaseHas('etablissement_agent', [
             'etablissement_id' => $etablissement->id,
             'agent_id' => $agent->id,
+        ]);
+        $this->assertDatabaseCount('etablissement_events', 1);
+        $this->assertDatabaseHas('etablissement_events', [
+            'etablissement_id' => $etablissement->id,
+            'action' => 'agent_assigned',
         ]);
     }
 

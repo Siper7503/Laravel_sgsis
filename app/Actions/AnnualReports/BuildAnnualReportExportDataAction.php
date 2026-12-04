@@ -16,6 +16,8 @@ class BuildAnnualReportExportDataAction
         if ($etablissementType === EtablissementType::Secondaire) {
             $data = $this->addSecondaryTeachingStaffTotals($data);
             $data = $this->addSecondaryAdministrationTotals($data);
+            $data = $this->addSecondarySpecificStaffTotals($data);
+            $data = $this->addSecondarySupportStaffTotals($data);
         }
 
         $enrollment = $data['effectifs_eleves'] ?? null;
@@ -42,6 +44,108 @@ class BuildAnnualReportExportDataAction
             'secondaire' => $secondary,
             'total' => $this->combineTotals($postPrimary, $secondary),
         ];
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function addSecondarySupportStaffTotals(array $data): array
+    {
+        $staff = $data['personnels_appui_soutien'] ?? null;
+        if (! is_array($staff)) {
+            return $data;
+        }
+
+        foreach (['public', 'prive'] as $category) {
+            $employmentRows = $staff[$category] ?? null;
+            if (! is_array($employmentRows)) {
+                continue;
+            }
+
+            $totalsByStatus = [];
+            foreach ($employmentRows as $status => $jobs) {
+                if (! is_array($jobs)) {
+                    continue;
+                }
+
+                $jobTotals = [];
+                foreach ($jobs as $job => $counts) {
+                    if ($job === 'autres' && is_array($counts) && array_is_list($counts)) {
+                        $otherJobTotals = [];
+                        foreach ($counts as $otherJob) {
+                            if (is_array($otherJob)) {
+                                $otherJobTotals[] = $this->genderTotals($otherJob);
+                            }
+                        }
+                        $jobTotals[(string) $job] = $this->sumGenderTotals($otherJobTotals);
+
+                        continue;
+                    }
+
+                    if (is_array($counts)) {
+                        $jobTotals[(string) $job] = $this->genderTotals($counts);
+                    }
+                }
+
+                $jobTotals['total'] = $this->sumGenderTotals(array_values($jobTotals));
+                $totalsByStatus[(string) $status] = $jobTotals;
+            }
+
+            $totalsByCategory = [];
+            foreach ($totalsByStatus as $jobTotals) {
+                foreach ($jobTotals as $job => $counts) {
+                    if ($job === 'total') {
+                        continue;
+                    }
+
+                    $totalsByCategory[$job][] = $counts;
+                }
+            }
+
+            foreach ($totalsByCategory as $job => $jobTotals) {
+                $totalsByCategory[$job] = $this->sumGenderTotals($jobTotals);
+            }
+            $totalsByCategory['total'] = $this->sumGenderTotals(array_values($totalsByCategory));
+
+            $data['personnels_appui_soutien']['totaux'][$category] = [
+                ...$totalsByStatus,
+                'total' => $totalsByCategory,
+            ];
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function addSecondarySpecificStaffTotals(array $data): array
+    {
+        $staff = $data['personnels_specifiques'] ?? null;
+        if (! is_array($staff)) {
+            return $data;
+        }
+
+        foreach (['public', 'prive'] as $category) {
+            $countsByType = $staff[$category] ?? null;
+            if (! is_array($countsByType)) {
+                continue;
+            }
+
+            $totals = [];
+            foreach ($countsByType as $staffType => $counts) {
+                if (is_array($counts)) {
+                    $totals[(string) $staffType] = $this->genderTotals($counts);
+                }
+            }
+
+            $totals['total'] = $this->sumGenderTotals(array_values($totals));
+            $data['personnels_specifiques']['totaux'][$category] = $totals;
+        }
 
         return $data;
     }

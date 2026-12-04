@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DiscussionController;
 use App\Http\Controllers\Api\EtablissementAgentController;
 use App\Http\Controllers\Api\EtablissementController;
+use App\Http\Controllers\Api\EtablissementEventController;
 use App\Http\Controllers\Api\StatisticsController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -49,6 +50,8 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         Route::middleware('role:superadmin,admin')->group(function () {
+            Route::get('/etablissement-events', [EtablissementEventController::class, 'index'])
+                ->name('etablissement-events.index');
             Route::get('/users', [UserController::class, 'index'])
                 ->name('users.index');
             Route::post('/users', [UserController::class, 'store']);
