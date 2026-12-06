@@ -12,7 +12,7 @@ use LogicException;
 
 class EtablissementImportController extends Controller
 {
-    public function __invoke(
+    public function store(
         ImportEtablissementsRequest $request,
         ImportEtablissementsAction $importEtablissements,
     ): JsonResponse {

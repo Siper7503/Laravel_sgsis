@@ -62,7 +62,7 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         Route::middleware('role:superadmin,admin')->group(function () {
-            Route::post('/etablissements/import', EtablissementImportController::class)
+            Route::post('/etablissements/import', [EtablissementImportController::class, 'store'])
                 ->middleware('throttle:10,1')
                 ->name('etablissements.import');
             Route::get('/etablissement-events', [EtablissementEventController::class, 'index'])

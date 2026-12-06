@@ -30,6 +30,8 @@ Les créations, modifications, activations/désactivations, suppressions et affe
 
 Les comptes Admin et Superadmin peuvent importer un fichier CSV ou Excel `.xlsx` dans le module Établissements via `POST /api/etablissements/import` (multipart : `file`, `dry_run`). Par défaut, `dry_run` vaut `true` : l’API vérifie et prévisualise jusqu’à 1 000 lignes sans rien enregistrer. Après correction des erreurs, le client renvoie le fichier avec `dry_run=false` pour créer le lot. L’import est atomique : si une ligne est invalide ou si un code administratif existe déjà, aucune structure n’est créée. Chaque établissement importé reçoit une entrée d’audit.
 
+Dans l’interface web, les Admins et Superadmins ouvrent le module à `/admin/etablissements`. Ils peuvent y créer une structure individuellement, consulter la première page des établissements ou télécharger un modèle CSV, lancer l’aperçu du lot puis confirmer son import.
+
 Le fichier utilise une première feuille pour Excel, ou des colonnes séparées par virgules ou points-virgules pour CSV. Les en-têtes sont `code`, `nom`, `type`, `statut`, `arrondissement`, `adresse`, `latitude`, `longitude`, `telephone`, `email`, `actif`. Seuls `code`, `nom`, `type` (`primaire` ou `secondaire`) et `statut` (`public` ou `prive`) sont obligatoires. Le code administratif doit être conservé comme texte dans Excel afin de préserver les zéros initiaux. La taille maximale est de 10 Mo.
 
 La mise à jour d'un brouillon via `PUT` ou `PATCH /api/annual-reports/{annualReport}` accepte des rubriques et champs partiels. Les objets imbriqués conservent les champs non transmis; chaque liste explicitement envoyée remplace entièrement l'ancienne liste. Une rubrique ou une liste omise reste inchangée.

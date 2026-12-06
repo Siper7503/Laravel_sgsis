@@ -14,6 +14,10 @@ Route::middleware(['auth', 'active', 'verified', 'auth.session'])->group(functio
         ->middleware('role:superadmin,admin')
         ->name('admin.dashboard');
 
+    Route::inertia('admin/etablissements', 'etablissements/index')
+        ->middleware('role:superadmin,admin')
+        ->name('admin.etablissements.index');
+
     Route::inertia('agent/dashboard', 'dashboard')
         ->middleware('role:agent')
         ->name('agent.dashboard');
