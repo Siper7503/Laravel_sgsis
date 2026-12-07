@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Actions\AnnualReports\BuildAnnualReportExportDataAction;
-use App\AnnualReportStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AnnualReport;
 use Illuminate\Support\Facades\Gate;
@@ -11,6 +10,7 @@ use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Shared\Html as WordHtml;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -21,7 +21,7 @@ class AnnualReportExportController extends Controller
 
     public function pdf(AnnualReport $annualReport): StreamedResponse
     {
-        $report = $this->approvedReport($annualReport);
+        $report = $this->viewableReport($annualReport);
 
         $filename = sprintf(
             'rapport-%s-%s-%s.pdf',
@@ -42,27 +42,18 @@ class AnnualReportExportController extends Controller
 
     public function word(AnnualReport $annualReport): BinaryFileResponse
     {
-        $report = $this->approvedReport($annualReport);
+        $report = $this->viewableReport($annualReport);
         $document = new PhpWord;
-        $section = $document->addSection();
-        $section->addTitle('Rapport annuel scolaire — '.ucfirst($report->report_type->value), 1);
-        $section->addText('Établissement : '.$report->etablissement->nom.' ('.$report->etablissement->code.')');
-        $section->addText('Année scolaire : '.$report->school_year);
-
-        foreach ($report->data as $key => $value) {
-            $sectionTitle = str((string) $key)->replace('_', ' ')->headline()->toString();
-            $section->addTitle($sectionTitle, 2);
-            $table = $section->addTable(['borderSize' => 4, 'borderColor' => 'AAAAAA', 'cellMargin' => 60]);
-            $table->addRow();
-            $table->addCell(4500, ['bgColor' => 'EEEEEE'])->addText('Champ');
-            $table->addCell(6500, ['bgColor' => 'EEEEEE'])->addText('Valeur');
-
-            foreach ($this->flatten($value) as [$field, $fieldValue]) {
-                $table->addRow();
-                $table->addCell(4500)->addText($field);
-                $table->addCell(6500)->addText($fieldValue);
-            }
-        }
+        $section = $document->addSection([
+            'orientation' => 'landscape',
+            'pageSizeW' => 16838,
+            'pageSizeH' => 11906,
+            'margin' => 720,
+        ]);
+        $html = view('exports.annual-report', ['report' => $report])->render();
+        preg_match('/<body[^>]*>(.*)<\/body>/is', $html, $body);
+        $wordContent = preg_replace('/<br\s*\/?>/i', '<br/>', $body[1] ?? $html);
+        WordHtml::addHtml($section, $wordContent ?? '', false, false);
 
         $temporaryPath = tempnam(sys_get_temp_dir(), 'sgsis-word-');
         abort_if($temporaryPath === false, 500);
@@ -81,7 +72,7 @@ class AnnualReportExportController extends Controller
 
     public function excel(AnnualReport $annualReport): BinaryFileResponse
     {
-        $report = $this->approvedReport($annualReport);
+        $report = $this->viewableReport($annualReport);
         $temporaryPath = tempnam(sys_get_temp_dir(), 'sgsis-xlsx-');
         abort_if($temporaryPath === false, 500);
 
@@ -113,10 +104,9 @@ class AnnualReportExportController extends Controller
         ])->deleteFileAfterSend();
     }
 
-    private function approvedReport(AnnualReport $annualReport): AnnualReport
+    private function viewableReport(AnnualReport $annualReport): AnnualReport
     {
         Gate::authorize('view', $annualReport);
-        abort_unless($annualReport->status === AnnualReportStatus::Approved, 404);
 
         $report = $annualReport->loadMissing(['etablissement', 'creator']);
         $report->load(['events' => static fn ($query) => $query->where('action', 'approved_by_dgss')]);

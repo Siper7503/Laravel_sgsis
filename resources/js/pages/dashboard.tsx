@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Head, useHttp, usePage } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, Eye, RefreshCw, Send } from 'lucide-react';
+import {
+    ArrowDown,
+    ArrowUp,
+    Eye,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Send,
+} from 'lucide-react';
 import {
     index as annualReportsIndex,
     reviewByDgss,
@@ -19,6 +27,9 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DeadlineManagement } from '@/components/annual-reports/deadline-management';
+import { AnnualReportDocument } from '@/components/annual-reports/annual-report-document';
+import { AnnualReportEntryForm } from '@/components/annual-reports/annual-report-entry-form';
 import { dashboard } from '@/routes';
 import type { User } from '@/types/auth';
 
@@ -37,6 +48,7 @@ type EstablishmentSummary = {
     nom: string;
     code: string;
     type: 'primaire' | 'secondaire';
+    statut?: 'public' | 'prive' | null;
     arrondissement: string | null;
 };
 
@@ -118,12 +130,6 @@ function formatDate(value: string | null): string {
     }).format(new Date(value));
 }
 
-function formatSectionName(value: string): string {
-    return value
-        .replaceAll('_', ' ')
-        .replace(/\b\w/g, (letter) => letter.toLocaleUpperCase('fr-FR'));
-}
-
 function isDseReviewer(user: User): boolean {
     return (
         user.role === 'admin' &&
@@ -156,6 +162,8 @@ export default function Dashboard() {
     const [selectedReport, setSelectedReport] = useState<AnnualReport | null>(
         null,
     );
+    const [isCreatingReport, setIsCreatingReport] = useState(false);
+    const [isEditingReport, setIsEditingReport] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
 
     const reportList = useHttp<
@@ -247,6 +255,13 @@ export default function Dashboard() {
         if (selectedReport) {
             await loadReport(selectedReport.id);
         }
+    }
+
+    function handleReportSaved(reportId: number): void {
+        setIsCreatingReport(false);
+        setIsEditingReport(false);
+        void loadReports(filters, currentPage);
+        void loadReport(reportId);
     }
 
     function submitReport(report: AnnualReport): void {
@@ -344,13 +359,38 @@ export default function Dashboard() {
 
                 {canViewReports ? (
                     <>
+                        {(isCreatingReport || isEditingReport) && (
+                            <AnnualReportEntryForm
+                                report={isEditingReport ? selectedReport : null}
+                                onSaved={handleReportSaved}
+                                onCancel={() => {
+                                    setIsCreatingReport(false);
+                                    setIsEditingReport(false);
+                                }}
+                            />
+                        )}
                         <Card>
                             <CardHeader>
-                                <CardTitle>Rapports annuels</CardTitle>
-                                <CardDescription>
-                                    Consulte les rapports accessibles à ton
-                                    profil et suis leur avancement.
-                                </CardDescription>
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <CardTitle>Rapports annuels</CardTitle>
+                                        <CardDescription>
+                                            Consulte les rapports accessibles à
+                                            ton profil et suis leur avancement.
+                                        </CardDescription>
+                                    </div>
+                                    {user.role === 'agent' && (
+                                        <Button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsEditingReport(false);
+                                                setIsCreatingReport(true);
+                                            }}
+                                        >
+                                            <Plus /> Nouveau rapport
+                                        </Button>
+                                    )}
+                                </div>
                             </CardHeader>
                             <CardContent>
                                 <form
@@ -701,29 +741,27 @@ export default function Dashboard() {
                                                 </div>
                                             </div>
 
-                                            <div className="grid gap-3 md:grid-cols-2">
-                                                {Object.entries(
-                                                    selectedReport.data,
-                                                ).map(([section, values]) => (
-                                                    <details
-                                                        key={section}
-                                                        className="rounded-md border p-4"
-                                                    >
-                                                        <summary className="cursor-pointer font-medium">
-                                                            {formatSectionName(
-                                                                section,
-                                                            )}
-                                                        </summary>
-                                                        <pre className="mt-3 max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap">
-                                                            {JSON.stringify(
-                                                                values,
-                                                                null,
-                                                                2,
-                                                            )}
-                                                        </pre>
-                                                    </details>
-                                                ))}
-                                            </div>
+                                            <AnnualReportDocument
+                                                report={selectedReport}
+                                            />
+
+                                            {canSubmitSelected && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    onClick={() => {
+                                                        setIsCreatingReport(
+                                                            false,
+                                                        );
+                                                        setIsEditingReport(
+                                                            true,
+                                                        );
+                                                    }}
+                                                >
+                                                    <Pencil /> Modifier le
+                                                    brouillon
+                                                </Button>
+                                            )}
 
                                             {selectedReport.events.length >
                                                 0 && (
@@ -966,6 +1004,13 @@ export default function Dashboard() {
                             </CardDescription>
                         </CardHeader>
                     </Card>
+                )}
+                {['superadmin', 'admin', 'agent'].includes(user.role) && (
+                    <DeadlineManagement
+                        canManage={
+                            user.role === 'superadmin' || user.role === 'admin'
+                        }
+                    />
                 )}
             </main>
         </>

@@ -1288,7 +1288,7 @@ class AnnualReportWorkflowTest extends TestCase
         $data = $this->primaryReportData();
         $data['situation_financiere'] = [
             'exercice_precedent' => ['recettes' => ['autres_recettes' => 100000]],
-            'exercice_en_cours' => ['depenses' => ['salaires_personnel' => 50000]],
+            'exercice_en_cours' => ['depenses' => ['salaires_personnel' => 50000, 'autres_charges' => 2500]],
         ];
 
         $this->actingAs($agent)
@@ -1297,7 +1297,8 @@ class AnnualReportWorkflowTest extends TestCase
                 'data' => $data,
             ])
             ->assertCreated()
-            ->assertJsonPath('data.data.situation_financiere.exercice_precedent.recettes.autres_recettes', 100000);
+            ->assertJsonPath('data.data.situation_financiere.exercice_precedent.recettes.autres_recettes', 100000)
+            ->assertJsonPath('data.data.situation_financiere.exercice_en_cours.depenses.autres_charges', 2500);
     }
 
     public function test_primary_private_report_rejects_financial_section(): void

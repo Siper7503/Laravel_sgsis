@@ -316,16 +316,38 @@ class AnnualReportExportTest extends TestCase
             ->assertSee('32');
     }
 
-    public function test_draft_report_cannot_be_exported(): void
+    public function test_assigned_agent_can_download_own_draft_as_pdf_and_word_document(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+        $report = $this->createReport($agent, AnnualReportStatus::Draft);
+        $agent->etablissements()->attach($report->etablissement);
+
+        $this->actingAs($agent)
+            ->get(route('annual-reports.export.pdf', $report))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertDownload('rapport-rentree-2026-2027-ETB-001.pdf');
+
+        $this->get(route('annual-reports.export.word', $report))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+            ->assertDownload('rapport-rentree-2026-2027-ETB-001.docx');
+    }
+
+    public function test_admin_cannot_export_a_draft_report_outside_their_workflow(): void
     {
         $admin = User::factory()->withTwoFactor()->create([
-            'role' => UserRole::Superadmin,
+            'role' => UserRole::Admin,
+            'organizational_function' => UserFunction::DirecteurDse,
         ]);
         $report = $this->createReport($admin, AnnualReportStatus::Draft);
 
         $this->actingAs($admin)
             ->get(route('annual-reports.export.pdf', $report))
-            ->assertNotFound();
+            ->assertForbidden();
     }
 
     public function test_guest_cannot_download_an_approved_report(): void

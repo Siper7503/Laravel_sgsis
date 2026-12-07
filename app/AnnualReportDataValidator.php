@@ -949,6 +949,7 @@ final class AnnualReportDataValidator
                 'salaires_personnel',
                 'frais_vacation',
                 'investissements_equipements',
+                'autres_charges',
             ],
         ];
         $rules = [
