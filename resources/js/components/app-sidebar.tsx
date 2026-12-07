@@ -1,5 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid, School } from 'lucide-react';
+import {
+    BookOpen,
+    ChartNoAxesCombined,
+    FolderGit2,
+    LayoutGrid,
+    School,
+    Users,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -45,6 +52,16 @@ export function AppSidebar() {
             title: 'Établissements',
             href: establishmentsPage(),
             icon: School,
+        });
+        mainNavItems.push({
+            title: 'Statistiques',
+            href: `${dashboard.url()}#statistics`,
+            icon: ChartNoAxesCombined,
+        });
+        mainNavItems.push({
+            title: 'Gestion des comptes',
+            href: `${dashboard.url()}#user-management`,
+            icon: Users,
         });
     }
 

@@ -30,6 +30,8 @@ import { Label } from '@/components/ui/label';
 import { DeadlineManagement } from '@/components/annual-reports/deadline-management';
 import { AnnualReportDocument } from '@/components/annual-reports/annual-report-document';
 import { AnnualReportEntryForm } from '@/components/annual-reports/annual-report-entry-form';
+import { UserManagement } from '@/components/users/user-management';
+import { StatisticsOverview } from '@/components/statistics/statistics-overview';
 import { dashboard } from '@/routes';
 import type { User } from '@/types/auth';
 
@@ -1011,6 +1013,12 @@ export default function Dashboard() {
                             user.role === 'superadmin' || user.role === 'admin'
                         }
                     />
+                )}
+                {(user.role === 'superadmin' || user.role === 'admin') && (
+                    <>
+                        <StatisticsOverview />
+                        <UserManagement role={user.role} />
+                    </>
                 )}
             </main>
         </>
