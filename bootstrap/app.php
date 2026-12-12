@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAccountSessionIsCurrent;
 use App\Http\Middleware\EnsurePrivilegedUserHasTwoFactorEnabled;
+use App\Http\Middleware\EnsureUserHasFunction;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
+            'function' => EnsureUserHasFunction::class,
             'role' => EnsureUserHasRole::class,
         ]);
     })

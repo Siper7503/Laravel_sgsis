@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\UserFunction;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,26 +18,91 @@ class DashboardTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
-    public function test_agent_is_redirected_to_the_agent_dashboard(): void
+    public function test_users_are_redirected_to_the_dashboard_for_their_role_and_function(): void
     {
-        $agent = User::factory()->create(['role' => UserRole::Agent]);
+        $profiles = [
+            [UserRole::Superadmin, null, 'superadmin.dashboard'],
+            [UserRole::Admin, UserFunction::DirecteurDse, 'admin.dse.dashboard'],
+            [UserRole::Admin, UserFunction::DirecteurDgss, 'admin.dgss.dashboard'],
+            [UserRole::Agent, UserFunction::Proviseur, 'agent.secondaire.dashboard'],
+            [UserRole::Agent, UserFunction::DirecteurEcole, 'agent.primaire.dashboard'],
+            [UserRole::Usager, null, 'usager.dashboard'],
+        ];
 
-        $this->actingAs($agent)
-            ->get(route('dashboard'))
-            ->assertRedirectToRoute('agent.dashboard');
+        foreach ($profiles as [$role, $organizationalFunction, $routeName]) {
+            $user = $this->createDashboardUser($role, $organizationalFunction);
 
-        $this->get(route('agent.dashboard'))->assertOk();
+            $this->actingAs($user)
+                ->get(route('dashboard'))
+                ->assertRedirectToRoute($routeName);
+        }
     }
 
-    public function test_admins_share_the_admin_dashboard(): void
+    public function test_each_profile_can_open_its_dedicated_dashboard(): void
     {
-        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
+        $profiles = [
+            [UserRole::Superadmin, null, 'superadmin.dashboard'],
+            [UserRole::Admin, UserFunction::DirecteurDse, 'admin.dse.dashboard'],
+            [UserRole::Admin, UserFunction::DirecteurDgss, 'admin.dgss.dashboard'],
+            [UserRole::Agent, UserFunction::Proviseur, 'agent.secondaire.dashboard'],
+            [UserRole::Agent, UserFunction::DirecteurEcole, 'agent.primaire.dashboard'],
+            [UserRole::Usager, null, 'usager.dashboard'],
+        ];
+
+        foreach ($profiles as [$role, $organizationalFunction, $routeName]) {
+            $user = $this->createDashboardUser($role, $organizationalFunction);
+
+            $this->actingAs($user)
+                ->get(route($routeName))
+                ->assertOk();
+        }
+    }
+
+    public function test_users_cannot_open_another_role_or_function_dashboard(): void
+    {
+        $dseAdmin = $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse);
+        $proviseur = $this->createDashboardUser(UserRole::Agent, UserFunction::Proviseur);
+        $usager = $this->createDashboardUser(UserRole::Usager);
+
+        $this->actingAs($dseAdmin)
+            ->get(route('admin.dgss.dashboard'))
+            ->assertForbidden();
+
+        $this->actingAs($proviseur)
+            ->get(route('agent.primaire.dashboard'))
+            ->assertForbidden();
+
+        $this->actingAs($usager)
+            ->get(route('superadmin.dashboard'))
+            ->assertForbidden();
+    }
+
+    public function test_users_without_a_required_organizational_function_are_denied(): void
+    {
+        $admin = $this->createDashboardUser(UserRole::Admin);
+        $agent = $this->createDashboardUser(UserRole::Agent);
 
         $this->actingAs($admin)
             ->get(route('dashboard'))
-            ->assertRedirectToRoute('admin.dashboard');
+            ->assertForbidden();
 
-        $this->get(route('admin.dashboard'))->assertOk();
+        $this->actingAs($agent)
+            ->get(route('agent.secondaire.dashboard'))
+            ->assertForbidden();
+    }
+
+    public function test_legacy_dashboard_urls_redirect_to_profile_specific_dashboards(): void
+    {
+        $admin = $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse);
+        $agent = $this->createDashboardUser(UserRole::Agent, UserFunction::DirecteurEcole);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertRedirectToRoute('admin.dse.dashboard');
+
+        $this->actingAs($agent)
+            ->get(route('agent.dashboard'))
+            ->assertRedirectToRoute('agent.primaire.dashboard');
     }
 
     public function test_inactive_accounts_cannot_open_the_dashboard(): void
@@ -55,5 +121,21 @@ class DashboardTest extends TestCase
         $this->actingAs($user)
             ->get(route('dashboard'))
             ->assertRedirect(route('verification.notice'));
+    }
+
+    private function createDashboardUser(
+        UserRole $role,
+        ?UserFunction $organizationalFunction = null,
+    ): User {
+        $factory = User::factory();
+
+        if ($role->requiresTwoFactorAuthentication()) {
+            $factory = $factory->withTwoFactor();
+        }
+
+        return $factory->create([
+            'role' => $role,
+            'organizational_function' => $organizationalFunction,
+        ]);
     }
 }

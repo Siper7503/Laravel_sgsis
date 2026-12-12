@@ -14,11 +14,20 @@ enum UserRole: string
         return in_array($this, [self::Superadmin, self::Admin], true);
     }
 
-    public function dashboardRouteName(): string
+    public function dashboardRouteName(?UserFunction $organizationalFunction = null): ?string
     {
         return match ($this) {
-            self::Superadmin, self::Admin => 'admin.dashboard',
-            self::Agent => 'agent.dashboard',
+            self::Superadmin => 'superadmin.dashboard',
+            self::Admin => match ($organizationalFunction) {
+                UserFunction::DirecteurDse => 'admin.dse.dashboard',
+                UserFunction::DirecteurDgss => 'admin.dgss.dashboard',
+                default => null,
+            },
+            self::Agent => match ($organizationalFunction) {
+                UserFunction::Proviseur => 'agent.secondaire.dashboard',
+                UserFunction::DirecteurEcole => 'agent.primaire.dashboard',
+                default => null,
+            },
             self::Usager => 'usager.dashboard',
         };
     }
