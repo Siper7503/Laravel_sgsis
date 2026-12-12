@@ -9,11 +9,23 @@ use App\Models\User;
 use App\UserFunction;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class EtablissementAccessTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * @return array<string, array{UserRole}>
+     */
+    public static function administrativeRoles(): array
+    {
+        return [
+            'admin' => [UserRole::Admin],
+            'superadmin' => [UserRole::Superadmin],
+        ];
+    }
 
     public function test_admin_map_search_returns_all_matching_geolocated_establishments(): void
     {
@@ -93,9 +105,10 @@ class EtablissementAccessTest extends TestCase
             ->assertJsonValidationErrors('statut');
     }
 
-    public function test_admin_can_create_an_establishment_without_coordinates(): void
+    #[DataProvider('administrativeRoles')]
+    public function test_administrators_can_create_an_establishment_without_an_email(UserRole $role): void
     {
-        $admin = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin]);
+        $admin = User::factory()->withTwoFactor()->create(['role' => $role]);
 
         $this->actingAs($admin)
             ->postJson('/api/etablissements', [
@@ -103,14 +116,17 @@ class EtablissementAccessTest extends TestCase
                 'nom' => 'École de test',
                 'type' => 'primaire',
                 'statut' => 'public',
+                'email' => '',
             ])
             ->assertCreated()
             ->assertJsonPath('data.statut', 'public')
+            ->assertJsonPath('data.email', null)
             ->assertJsonPath('data.latitude', null)
             ->assertJsonPath('data.longitude', null);
 
         $this->assertDatabaseHas('etablissements', [
             'code' => 'ETB-001',
+            'email' => null,
             'latitude' => null,
             'longitude' => null,
         ]);

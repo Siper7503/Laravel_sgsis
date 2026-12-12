@@ -497,7 +497,7 @@ export default function EstablishmentsIndex() {
                                         />
                                     </Field>
                                     <Field
-                                        label="E-mail"
+                                        label="E-mail (facultatif)"
                                         error={createRequest.errors.email}
                                     >
                                         <Input
