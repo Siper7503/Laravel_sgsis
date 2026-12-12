@@ -5,7 +5,9 @@ import {
     store as createAnnualReport,
     update as updateAnnualReport,
 } from '@/actions/App/Http/Controllers/Api/AnnualReportController';
+import { current as getCurrentDeadline } from '@/actions/App/Http/Controllers/Api/AnnualReportDeadlineController';
 import { index as establishmentsIndex } from '@/actions/App/Http/Controllers/Api/EtablissementController';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -38,6 +40,17 @@ type AnnualReportType = 'rentree' | 'sortie';
 type JsonObject = Record<string, unknown>;
 
 type ApiEnvelope<T> = { data: T };
+
+type CurrentDeadline = {
+    due_at: string;
+    is_submission_reopened: boolean;
+};
+
+type CurrentDeadlineResponse = {
+    data: CurrentDeadline | null;
+    is_overdue: boolean;
+    is_submission_open: boolean;
+};
 
 const primarySections = [
     'identification',
@@ -668,6 +681,13 @@ function humanize(key: string): string {
     return key
         .replaceAll('_', ' ')
         .replace(/\b\w/g, (letter) => letter.toLocaleUpperCase('fr-FR'));
+}
+
+function formatDeadline(value: string): string {
+    return new Intl.DateTimeFormat('fr-FR', {
+        dateStyle: 'long',
+        timeStyle: 'short',
+    }).format(new Date(value));
 }
 
 function setAtPath(
@@ -1360,20 +1380,33 @@ export function AnnualReportEntryForm({
     const [formMessage, setFormMessage] = useState('');
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
     const [data, setData] = useState<JsonObject>({});
+    const [deadlineStatus, setDeadlineStatus] =
+        useState<CurrentDeadlineResponse | null>(null);
+    const [deadlineError, setDeadlineError] = useState('');
 
     const establishmentRequest = useHttp<
         Record<string, never>,
         Paginated<Establishment>
     >({});
     const createRequest = useHttp<
-        { school_year: string; report_type: AnnualReportType; data: string },
+        {
+            school_year: string;
+            report_type: AnnualReportType;
+            data: object;
+        },
         ApiEnvelope<ReportDocument>
-    >({ school_year: '', report_type: 'rentree', data: '' });
+    >({ school_year: '', report_type: 'rentree', data: {} });
     const updateRequest = useHttp<
-        { data: string },
+        { data: object },
         ApiEnvelope<ReportDocument>
-    >({ data: '' });
+    >({ data: {} });
+    const deadlineRequest = useHttp<
+        Record<string, string>,
+        CurrentDeadlineResponse
+    >({});
 
+    const deadlineSchoolYear = report?.school_year ?? schoolYear;
+    const deadlineReportType = report?.report_type ?? reportType;
     const selectedEstablishment = useMemo(
         () =>
             establishments.find(
@@ -1439,6 +1472,66 @@ export function AnnualReportEntryForm({
         }
     }, [report, selectedEstablishment]);
 
+    useEffect(() => {
+        let isCurrentRequest = true;
+        setDeadlineStatus(null);
+        setDeadlineError('');
+
+        if (!/^\d{4}-\d{4}$/.test(deadlineSchoolYear)) {
+            return () => {
+                isCurrentRequest = false;
+                deadlineRequest.cancel();
+            };
+        }
+
+        void deadlineRequest.get(
+            getCurrentDeadline.url({
+                query: {
+                    school_year: deadlineSchoolYear,
+                    report_type: deadlineReportType,
+                },
+            }),
+            {
+                onSuccess: (response) => {
+                    if (isCurrentRequest) {
+                        setDeadlineStatus(response);
+                    }
+                },
+                onError: () => {
+                    if (isCurrentRequest) {
+                        setDeadlineError(
+                            'L’échéance de dépôt ne peut pas être vérifiée.',
+                        );
+                    }
+                },
+                onHttpException: () => {
+                    if (isCurrentRequest) {
+                        setDeadlineError(
+                            'L’échéance de dépôt ne peut pas être vérifiée.',
+                        );
+                    }
+                },
+                onNetworkError: () => {
+                    if (isCurrentRequest) {
+                        setDeadlineError(
+                            'Connexion impossible pour vérifier l’échéance.',
+                        );
+                    }
+                },
+            },
+        );
+
+        return () => {
+            isCurrentRequest = false;
+            deadlineRequest.cancel();
+        };
+    }, [
+        deadlineRequest.cancel,
+        deadlineRequest.get,
+        deadlineReportType,
+        deadlineSchoolYear,
+    ]);
+
     function updatePath(path: string[], nextValue: unknown): void {
         setData((previousData) => setAtPath(previousData, path, nextValue));
     }
@@ -1451,7 +1544,7 @@ export function AnnualReportEntryForm({
         const payloadData = cleanReportData(data) as JsonObject;
 
         if (report) {
-            updateRequest.setData({ data: payloadData as unknown as string });
+            updateRequest.setData({ data: payloadData });
             void updateRequest.put(updateAnnualReport.url(report.id), {
                 onSuccess: () => {
                     setFormMessage('Le brouillon a été enregistré.');
@@ -1489,7 +1582,7 @@ export function AnnualReportEntryForm({
         createRequest.setData({
             school_year: schoolYear,
             report_type: reportType,
-            data: payloadData as unknown as string,
+            data: payloadData,
         });
         void createRequest.post(
             createAnnualReport.url(Number(selectedEstablishmentId)),
@@ -1682,6 +1775,57 @@ export function AnnualReportEntryForm({
                             </select>
                         </div>
                     </div>
+
+                    {deadlineError ? (
+                        <p role="alert" className="text-sm text-destructive">
+                            {deadlineError}
+                        </p>
+                    ) : deadlineRequest.processing ? (
+                        <p
+                            role="status"
+                            className="text-sm text-muted-foreground"
+                        >
+                            Vérification de l’échéance…
+                        </p>
+                    ) : deadlineStatus ? (
+                        <div
+                            role="status"
+                            className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm"
+                        >
+                            {deadlineStatus.data === null ? (
+                                <>
+                                    <Badge variant="destructive">Fermé</Badge>
+                                    <span>
+                                        Aucune échéance active. Le brouillon
+                                        reste enregistrable, mais le rapport ne
+                                        pourra pas être transmis.
+                                    </span>
+                                </>
+                            ) : deadlineStatus.is_submission_open ? (
+                                <>
+                                    <Badge>Ouvert</Badge>
+                                    <span>
+                                        {deadlineStatus.is_overdue
+                                            ? `Dépôt rouvert après l’échéance initiale du ${formatDeadline(deadlineStatus.data.due_at)}.`
+                                            : `Dépôt ouvert jusqu’au ${formatDeadline(deadlineStatus.data.due_at)}.`}
+                                    </span>
+                                </>
+                            ) : (
+                                <>
+                                    <Badge variant="destructive">Fermé</Badge>
+                                    <span>
+                                        Dépôt fermé depuis le{' '}
+                                        {formatDeadline(
+                                            deadlineStatus.data.due_at,
+                                        )}
+                                        . Le brouillon reste enregistrable;
+                                        contacte l’administration pour une
+                                        réouverture.
+                                    </span>
+                                </>
+                            )}
+                        </div>
+                    ) : null}
 
                     {selectedEstablishment?.type === 'primaire' && (
                         <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
