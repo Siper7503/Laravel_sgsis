@@ -30,6 +30,7 @@ import { Label } from '@/components/ui/label';
 import { DeadlineManagement } from '@/components/annual-reports/deadline-management';
 import { AnnualReportDocument } from '@/components/annual-reports/annual-report-document';
 import { AnnualReportEntryForm } from '@/components/annual-reports/annual-report-entry-form';
+import { DiscussionCenter } from '@/components/discussions/discussion-center';
 import { UserManagement } from '@/components/users/user-management';
 import { StatisticsOverview } from '@/components/statistics/statistics-overview';
 import { dashboard } from '@/routes';
@@ -1006,6 +1007,9 @@ export default function Dashboard() {
                             </CardDescription>
                         </CardHeader>
                     </Card>
+                )}
+                {(user.role === 'admin' || user.role === 'agent') && (
+                    <DiscussionCenter />
                 )}
                 {['superadmin', 'admin', 'agent'].includes(user.role) && (
                     <DeadlineManagement

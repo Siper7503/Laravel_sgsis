@@ -56,6 +56,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::middleware('role:admin,agent')->group(function () {
             Route::get('/discussions', [DiscussionController::class, 'index']);
+            Route::get('/discussion-participants', [DiscussionController::class, 'participants'])
+                ->name('discussion-participants.index');
             Route::post('/discussions', [DiscussionController::class, 'store']);
             Route::get('/discussions/{discussion}', [DiscussionController::class, 'show']);
             Route::post('/discussions/{discussion}/messages', [DiscussionController::class, 'storeMessage']);

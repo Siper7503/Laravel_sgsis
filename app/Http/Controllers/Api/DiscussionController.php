@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Discussion;
 use App\Models\User;
 use App\UserRole;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,33 @@ use Illuminate\Validation\Rule;
 
 class DiscussionController extends Controller
 {
+    public function participants(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        $validated = $request->validate([
+            'search' => ['sometimes', 'string', 'max:100'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $search = trim($validated['search'] ?? '');
+
+        $participants = User::query()
+            ->select(['id', 'name', 'role'])
+            ->whereIn('role', [UserRole::Admin->value, UserRole::Agent->value])
+            ->where('is_active', true)
+            ->whereKeyNot($user->getKey())
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where('name', 'like', '%'.$search.'%');
+            })
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate($validated['per_page'] ?? 20);
+
+        return response()->json($participants);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
