@@ -10,9 +10,20 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class ReplaceSuperadminAction
 {
-    public function handle(User $existingSuperadmin, string $name, string $email, string $password): User
-    {
-        return DB::transaction(function () use ($existingSuperadmin, $name, $email, $password): User {
+    public function handle(
+        User $existingSuperadmin,
+        string $name,
+        string $email,
+        string $password,
+        bool $allowOperationalReplacement = false,
+    ): User {
+        return DB::transaction(function () use (
+            $existingSuperadmin,
+            $name,
+            $email,
+            $password,
+            $allowOperationalReplacement,
+        ): User {
             $lockedExistingSuperadmin = User::query()
                 ->whereKey($existingSuperadmin->getKey())
                 ->lockForUpdate()
@@ -20,6 +31,15 @@ class ReplaceSuperadminAction
 
             if ($lockedExistingSuperadmin->role !== UserRole::Superadmin) {
                 throw new ConflictHttpException('The selected account is no longer a superadmin.');
+            }
+
+            $isOperational = $lockedExistingSuperadmin->email_verified_at !== null
+                || $lockedExistingSuperadmin->two_factor_confirmed_at !== null;
+
+            if ($isOperational && ! $allowOperationalReplacement) {
+                throw new ConflictHttpException(
+                    'Replacing an operational superadmin requires explicit emergency authorization.',
+                );
             }
 
             if (User::query()->whereRaw('LOWER(email) = ?', [Str::lower($email)])->exists()) {
@@ -42,9 +62,12 @@ class ReplaceSuperadminAction
             $lockedExistingSuperadmin->passkeys()->delete();
             $lockedExistingSuperadmin->tokens()->delete();
             $lockedExistingSuperadmin->accessEvents()->create([
-                'actor_id' => $lockedExistingSuperadmin->getKey(),
+                'actor_type' => 'console',
+                'actor_id' => null,
                 'action' => 'superadmin_replaced',
-                'reason' => 'The provisional Superadmin account was retired during Superadmin replacement.',
+                'reason' => $isOperational
+                    ? 'An operational Superadmin was replaced through the emergency console procedure.'
+                    : 'A provisional Superadmin was replaced through the console procedure.',
                 'changes' => [
                     'role' => [
                         'from' => UserRole::Superadmin->value,

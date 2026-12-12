@@ -9,12 +9,15 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class ReplaceSuperadminCommand extends Command
 {
-    protected $signature = 'sgsis:replace-superadmin {email : Email address of the provisional superadmin to retire}';
+    private const OPERATIONAL_REPLACEMENT_CONFIRMATION = 'REMPLACER LE SUPERADMIN ACTIF';
 
-    protected $description = 'Retire a provisional superadmin account and create its replacement';
+    protected $signature = 'sgsis:replace-superadmin {email : Email address of the superadmin to replace} {--emergency : Allow replacing an operational superadmin after additional confirmation}';
+
+    protected $description = 'Replace a provisional or explicitly authorized operational superadmin';
 
     public function handle(ReplaceSuperadminAction $replaceSuperadmin): int
     {
@@ -35,10 +38,31 @@ class ReplaceSuperadminCommand extends Command
             return self::FAILURE;
         }
 
+        $isOperational = $existingSuperadmin->email_verified_at !== null
+            || $existingSuperadmin->two_factor_confirmed_at !== null;
+        $emergencyReplacement = (bool) $this->option('emergency');
+
+        if ($isOperational && ! $emergencyReplacement) {
+            $this->error(
+                'This Superadmin is already operational. Use --emergency to continue; no changes were made.',
+            );
+
+            return self::FAILURE;
+        }
+
         $this->warn('The selected account will lose all access. Its audit history will be preserved.');
 
         if (Str::lower(trim((string) $this->ask('Type the existing superadmin email to confirm'))) !== Str::lower($existingSuperadmin->email)) {
             $this->error('The confirmation email does not match. No changes were made.');
+
+            return self::FAILURE;
+        }
+
+        if (
+            $isOperational
+            && $this->ask('Type "REMPLACER LE SUPERADMIN ACTIF" to confirm') !== self::OPERATIONAL_REPLACEMENT_CONFIRMATION
+        ) {
+            $this->error('The emergency confirmation does not match. No changes were made.');
 
             return self::FAILURE;
         }
@@ -69,10 +93,21 @@ class ReplaceSuperadminCommand extends Command
             (string) $validated['name'],
             (string) $validated['email'],
             (string) $validated['password'],
+            $emergencyReplacement,
         );
-        $replacement->sendEmailVerificationNotification();
 
-        $this->info('The provisional account has been retired, its history preserved, and the replacement Superadmin created. Verify the new email before signing in.');
+        try {
+            $replacement->sendEmailVerificationNotification();
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+            $this->error(
+                'Replacement is complete, but the verification email could not be sent. Do not rerun this command. After correcting SMTP, sign in with the replacement account and resend the link from the email verification page.',
+            );
+
+            return self::FAILURE;
+        }
+
+        $this->info('The old account has been retired and the replacement Superadmin created. Verify the new email before using privileged features.');
 
         return self::SUCCESS;
     }

@@ -11,7 +11,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $user_id
- * @property int $actor_id
+ * @property int|null $actor_id
+ * @property string $actor_type
  * @property string $action
  * @property string $reason
  * @property array<string, mixed> $changes
@@ -27,6 +28,7 @@ class UserAccessEvent extends Model
     protected $fillable = [
         'user_id',
         'actor_id',
+        'actor_type',
         'action',
         'reason',
         'changes',
@@ -44,7 +46,7 @@ class UserAccessEvent extends Model
     }
 
     /**
-     * Administrator who changed the access.
+     * Authenticated account that changed access, if the action came from a user.
      *
      * @return BelongsTo<User, $this>
      */
