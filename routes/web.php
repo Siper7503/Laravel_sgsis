@@ -18,15 +18,15 @@ Route::middleware(['auth', 'active', 'verified', 'auth.session'])->group(functio
 
     Route::get('dashboard', $redirectToDashboard)->name('dashboard');
 
-    Route::inertia('superadmin/dashboard', 'dashboard')
+    Route::inertia('superadmin/dashboard', 'superadmin/dashboard')
         ->middleware('role:superadmin')
         ->name('superadmin.dashboard');
 
-    Route::inertia('admin/dse/dashboard', 'dashboard')
+    Route::inertia('admin/dse/dashboard', 'admin/dse/dashboard')
         ->middleware(['role:admin', 'function:directeur_dse'])
         ->name('admin.dse.dashboard');
 
-    Route::inertia('admin/dgss/dashboard', 'dashboard')
+    Route::inertia('admin/dgss/dashboard', 'admin/dgss/dashboard')
         ->middleware(['role:admin', 'function:directeur_dgss'])
         ->name('admin.dgss.dashboard');
 
@@ -34,11 +34,11 @@ Route::middleware(['auth', 'active', 'verified', 'auth.session'])->group(functio
         ->middleware('role:superadmin,admin')
         ->name('admin.dashboard');
 
-    Route::inertia('agent/secondaire/dashboard', 'dashboard')
+    Route::inertia('agent/secondaire/dashboard', 'agent/secondaire/dashboard')
         ->middleware(['role:agent', 'function:proviseur'])
         ->name('agent.secondaire.dashboard');
 
-    Route::inertia('agent/primaire/dashboard', 'dashboard')
+    Route::inertia('agent/primaire/dashboard', 'agent/primaire/dashboard')
         ->middleware(['role:agent', 'function:directeur_ecole'])
         ->name('agent.primaire.dashboard');
 

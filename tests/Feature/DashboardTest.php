@@ -6,6 +6,7 @@ use App\Models\User;
 use App\UserFunction;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -41,20 +42,23 @@ class DashboardTest extends TestCase
     public function test_each_profile_can_open_its_dedicated_dashboard(): void
     {
         $profiles = [
-            [UserRole::Superadmin, null, 'superadmin.dashboard'],
-            [UserRole::Admin, UserFunction::DirecteurDse, 'admin.dse.dashboard'],
-            [UserRole::Admin, UserFunction::DirecteurDgss, 'admin.dgss.dashboard'],
-            [UserRole::Agent, UserFunction::Proviseur, 'agent.secondaire.dashboard'],
-            [UserRole::Agent, UserFunction::DirecteurEcole, 'agent.primaire.dashboard'],
-            [UserRole::Usager, null, 'usager.dashboard'],
+            [UserRole::Superadmin, null, 'superadmin.dashboard', 'superadmin/dashboard'],
+            [UserRole::Admin, UserFunction::DirecteurDse, 'admin.dse.dashboard', 'admin/dse/dashboard'],
+            [UserRole::Admin, UserFunction::DirecteurDgss, 'admin.dgss.dashboard', 'admin/dgss/dashboard'],
+            [UserRole::Agent, UserFunction::Proviseur, 'agent.secondaire.dashboard', 'agent/secondaire/dashboard'],
+            [UserRole::Agent, UserFunction::DirecteurEcole, 'agent.primaire.dashboard', 'agent/primaire/dashboard'],
+            [UserRole::Usager, null, 'usager.dashboard', 'dashboard'],
         ];
 
-        foreach ($profiles as [$role, $organizationalFunction, $routeName]) {
+        foreach ($profiles as [$role, $organizationalFunction, $routeName, $component]) {
             $user = $this->createDashboardUser($role, $organizationalFunction);
 
             $this->actingAs($user)
                 ->get(route($routeName))
-                ->assertOk();
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component($component),
+                );
         }
     }
 
