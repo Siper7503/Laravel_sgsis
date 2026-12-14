@@ -23,9 +23,6 @@ class SecurityTest extends TestCase
             'confirm' => true,
             'confirmPassword' => true,
         ]);
-        Features::passkeys([
-            'confirmPassword' => true,
-        ]);
 
         $user = User::factory()->create();
 
@@ -34,11 +31,23 @@ class SecurityTest extends TestCase
             ->get(route('security.edit'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/security')
-                ->where('canManagePasskeys', true)
-                ->where('passkeys', [])
+                ->missing('canManagePasskeys')
+                ->missing('passkeys')
                 ->where('canManageTwoFactor', true)
                 ->where('twoFactorEnabled', false),
             );
+    }
+
+    public function test_passkey_routes_are_not_available(): void
+    {
+        $this->get('/passkeys/login/options')->assertNotFound();
+        $this->post('/passkeys/login')->assertNotFound();
+        $this->get('/passkeys/confirm/options')->assertNotFound();
+        $this->post('/passkeys/confirm')->assertNotFound();
+        $this->get('/user/passkeys/options')->assertNotFound();
+        $this->post('/user/passkeys')->assertNotFound();
+        $this->delete('/user/passkeys/1')->assertNotFound();
+        $this->get('/.well-known/passkey-endpoints')->assertNotFound();
     }
 
     public function test_security_page_requires_password_confirmation_when_enabled()
@@ -100,8 +109,8 @@ class SecurityTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/security')
-                ->where('canManagePasskeys', false)
-                ->where('passkeys', [])
+                ->missing('canManagePasskeys')
+                ->missing('passkeys')
                 ->where('canManageTwoFactor', false)
                 ->missing('twoFactorEnabled')
                 ->missing('requiresConfirmation'),

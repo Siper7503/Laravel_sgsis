@@ -10,10 +10,20 @@ import {
     InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { OTP_MAX_LENGTH } from '@/hooks/use-two-factor-auth';
+import {
+    send as sendEmailCode,
+    verify as verifyEmailCode,
+} from '@/routes/two-factor/email';
 import { store } from '@/routes/two-factor/login';
 
-export default function TwoFactorChallenge() {
+type Props = {
+    canUseEmailOtp: boolean;
+};
+
+export default function TwoFactorChallenge({ canUseEmailOtp }: Props) {
     const [showRecoveryInput, setShowRecoveryInput] = useState<boolean>(false);
+    const [showEmailOtp, setShowEmailOtp] = useState<boolean>(false);
+    const [emailCodeSent, setEmailCodeSent] = useState<boolean>(false);
     const [code, setCode] = useState<string>('');
 
     const authConfigContent = useMemo<{
@@ -30,13 +40,22 @@ export default function TwoFactorChallenge() {
             };
         }
 
+        if (showEmailOtp) {
+            return {
+                title: 'Email verification code',
+                description:
+                    'Enter the six-digit code sent to your verified email address.',
+                toggleText: 'login using a recovery code',
+            };
+        }
+
         return {
             title: 'Authentication code',
             description:
                 'Enter the authentication code provided by your authenticator application.',
             toggleText: 'login using a recovery code',
         };
-    }, [showRecoveryInput]);
+    }, [showEmailOtp, showRecoveryInput]);
 
     setLayoutProps({
         title: authConfigContent.title,
@@ -45,6 +64,7 @@ export default function TwoFactorChallenge() {
 
     const toggleRecoveryMode = (clearErrors: () => void): void => {
         setShowRecoveryInput(!showRecoveryInput);
+        setShowEmailOtp(false);
         clearErrors();
         setCode('');
     };
@@ -55,10 +75,11 @@ export default function TwoFactorChallenge() {
 
             <div className="space-y-6">
                 <Form
-                    {...store.form()}
+                    {...(showEmailOtp ? verifyEmailCode.form() : store.form())}
                     className="space-y-4"
                     resetOnError
                     resetOnSuccess={!showRecoveryInput}
+                    onError={() => setCode('')}
                 >
                     {({ errors, processing, clearErrors }) => (
                         <>
@@ -127,6 +148,65 @@ export default function TwoFactorChallenge() {
                         </>
                     )}
                 </Form>
+
+                {canUseEmailOtp && (
+                    <div className="space-y-3 border-t pt-4">
+                        {emailCodeSent && showEmailOtp && (
+                            <p className="text-center text-sm text-muted-foreground">
+                                A code was sent to your verified email address.
+                                It expires in 10 minutes.
+                            </p>
+                        )}
+
+                        {emailCodeSent && !showEmailOtp ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full"
+                                onClick={() => setShowEmailOtp(true)}
+                            >
+                                Use the code sent by email
+                            </Button>
+                        ) : (
+                            <Form
+                                {...sendEmailCode.form()}
+                                onSuccess={() => {
+                                    setShowRecoveryInput(false);
+                                    setShowEmailOtp(true);
+                                    setEmailCodeSent(true);
+                                    setCode('');
+                                }}
+                            >
+                                {({ processing }) => (
+                                    <Button
+                                        type="submit"
+                                        variant="outline"
+                                        className="w-full"
+                                        disabled={processing}
+                                    >
+                                        {emailCodeSent
+                                            ? 'Resend code by email'
+                                            : 'Send a code by email'}
+                                    </Button>
+                                )}
+                            </Form>
+                        )}
+
+                        {showEmailOtp && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                className="w-full"
+                                onClick={() => {
+                                    setShowEmailOtp(false);
+                                    setCode('');
+                                }}
+                            >
+                                Use authenticator app instead
+                            </Button>
+                        )}
+                    </div>
+                )}
             </div>
         </>
     );

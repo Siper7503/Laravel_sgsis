@@ -2,9 +2,11 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
     ChartNoAxesCombined,
+    FileText,
     FolderGit2,
     LayoutGrid,
     School,
+    ShieldAlert,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -22,6 +24,10 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as establishmentsPage } from '@/routes/admin/etablissements';
+import { index as statisticsPage } from '@/routes/admin/statistics';
+import { index as userManagementPage } from '@/routes/admin/users';
+import { page as annualReportsPage } from '@/routes/annual-reports';
+import { index as accessRecoveryPage } from '@/routes/superadmin/access-recovery';
 import type { NavItem } from '@/types';
 
 const footerNavItems: NavItem[] = [
@@ -54,14 +60,35 @@ export function AppSidebar() {
             icon: School,
         });
         mainNavItems.push({
+            title: 'Rapports annuels',
+            href: annualReportsPage(),
+            icon: FileText,
+        });
+        mainNavItems.push({
             title: 'Statistiques',
-            href: `${dashboard.url()}#statistics`,
+            href: statisticsPage(),
             icon: ChartNoAxesCombined,
         });
         mainNavItems.push({
             title: 'Gestion des comptes',
-            href: `${dashboard.url()}#user-management`,
+            href: userManagementPage(),
             icon: Users,
+        });
+    }
+
+    if (auth.user.role === 'agent') {
+        mainNavItems.push({
+            title: 'Rapports annuels',
+            href: annualReportsPage(),
+            icon: FileText,
+        });
+    }
+
+    if (auth.user.role === 'superadmin') {
+        mainNavItems.push({
+            title: 'Récupération des accès',
+            href: accessRecoveryPage(),
+            icon: ShieldAlert,
         });
     }
 

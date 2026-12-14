@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AnnualReportController;
 use App\Http\Controllers\Api\AnnualReportDeadlineController;
 use App\Http\Controllers\Api\AnnualReportExportController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DashboardSummaryController;
 use App\Http\Controllers\Api\DiscussionController;
 use App\Http\Controllers\Api\EtablissementAgentController;
 use App\Http\Controllers\Api\EtablissementController;
@@ -52,6 +53,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::middleware(['active', 'verified', EnsurePrivilegedUserHasTwoFactorEnabled::class])->group(function () {
+        Route::get('/dashboard-summary', [DashboardSummaryController::class, 'index'])
+            ->name('dashboard-summary.index');
+
         Route::get('/user', [AuthController::class, 'me']);
 
         Route::middleware('role:admin,agent')->group(function () {

@@ -10,11 +10,43 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class UserManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_superadmin_and_admin_can_open_the_user_management_page(): void
+    {
+        $superadmin = User::factory()->withTwoFactor()->create([
+            'role' => UserRole::Superadmin,
+        ]);
+        $admin = User::factory()->withTwoFactor()->create([
+            'role' => UserRole::Admin,
+        ]);
+
+        foreach ([$superadmin, $admin] as $user) {
+            $this->actingAs($user)
+                ->get(route('admin.users.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('admin/users/index'),
+                );
+        }
+    }
+
+    public function test_non_admin_users_cannot_open_the_user_management_page(): void
+    {
+        $agent = User::factory()->create([
+            'role' => UserRole::Agent,
+            'organizational_function' => UserFunction::Proviseur,
+        ]);
+
+        $this->actingAs($agent)
+            ->get(route('admin.users.index'))
+            ->assertForbidden();
+    }
 
     public function test_admin_can_create_an_active_verified_agent_and_send_a_password_setup_link(): void
     {

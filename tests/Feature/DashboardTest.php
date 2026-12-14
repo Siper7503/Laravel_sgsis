@@ -62,6 +62,71 @@ class DashboardTest extends TestCase
         }
     }
 
+    public function test_admin_and_superadmin_can_open_the_statistics_page(): void
+    {
+        $users = [
+            $this->createDashboardUser(UserRole::Superadmin),
+            $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse),
+        ];
+
+        foreach ($users as $user) {
+            $this->actingAs($user)
+                ->get(route('admin.statistics.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('admin/statistics/index'),
+                );
+        }
+    }
+
+    public function test_superadmin_can_open_the_access_recovery_page(): void
+    {
+        $superadmin = $this->createDashboardUser(UserRole::Superadmin);
+
+        $this->actingAs($superadmin)
+            ->get(route('superadmin.access-recovery.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('superadmin/access-recovery/index'),
+            );
+    }
+
+    public function test_admin_cannot_open_the_access_recovery_page(): void
+    {
+        $admin = $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse);
+
+        $this->actingAs($admin)
+            ->get(route('superadmin.access-recovery.index'))
+            ->assertForbidden();
+    }
+
+    public function test_superadmin_admin_and_agent_can_open_the_annual_reports_page(): void
+    {
+        $users = [
+            $this->createDashboardUser(UserRole::Superadmin),
+            $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse),
+            $this->createDashboardUser(UserRole::Agent, UserFunction::Proviseur),
+        ];
+
+        foreach ($users as $user) {
+            $this->actingAs($user)
+                ->get(route('annual-reports.page'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('annual-reports/index'),
+                );
+        }
+    }
+
+    public function test_usager_cannot_open_the_annual_reports_page(): void
+    {
+        $usager = $this->createDashboardUser(UserRole::Usager);
+
+        $this->actingAs($usager)
+            ->get(route('annual-reports.page'))
+            ->assertForbidden();
+    }
+
     public function test_users_cannot_open_another_role_or_function_dashboard(): void
     {
         $dseAdmin = $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse);

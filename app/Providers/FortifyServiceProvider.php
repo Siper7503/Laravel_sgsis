@@ -84,7 +84,18 @@ class FortifyServiceProvider extends ServiceProvider
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]));
 
-        Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
+        Fortify::twoFactorChallengeView(function (Request $request) {
+            $userId = filter_var($request->session()->get('login.id'), FILTER_VALIDATE_INT);
+            $user = $userId === false ? null : User::query()->find($userId);
+
+            return Inertia::render('auth/two-factor-challenge', [
+                'canUseEmailOtp' => $user instanceof User
+                    && $user->role->requiresTwoFactorAuthentication()
+                    && $user->is_active
+                    && $user->hasVerifiedEmail()
+                    && $user->hasEnabledTwoFactorAuthentication(),
+            ]);
+        });
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));
     }
@@ -93,6 +104,18 @@ class FortifyServiceProvider extends ServiceProvider
     {
         RateLimiter::for('two-factor', function (Request $request) {
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
+        });
+
+        RateLimiter::for('two-factor-email-send', function (Request $request) {
+            $userId = filter_var($request->session()->get('login.id'), FILTER_VALIDATE_INT);
+            $limiterKey = $userId === false
+                ? 'ip:'.$request->ip()
+                : 'user:'.$userId;
+
+            return [
+                Limit::perMinute(1)->by('two-factor-email-send:minute:'.$limiterKey),
+                Limit::perHour(5)->by('two-factor-email-send:hour:'.$limiterKey),
+            ];
         });
 
         RateLimiter::for('login', function (Request $request) {
@@ -137,10 +160,5 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by('account-recovery-contact:'.$request->ip());
         });
 
-        RateLimiter::for('passkeys', function (Request $request) {
-            return Limit::perMinute(10)->by(
-                ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
-            );
-        });
     }
 }

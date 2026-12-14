@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Head, useHttp, usePage } from '@inertiajs/react';
+import { Head, Link, useHttp, usePage } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowUp,
     Eye,
+    FileText,
     Pencil,
     Plus,
     RefreshCw,
+    School,
+    ShieldAlert,
     Send,
+    UserCheck,
+    Users,
+    UserX,
+    type LucideIcon,
 } from 'lucide-react';
+import { index as dashboardSummaryIndex } from '@/actions/App/Http/Controllers/Api/DashboardSummaryController';
 import {
     index as annualReportsIndex,
     reviewByDgss,
@@ -31,9 +39,11 @@ import { DeadlineManagement } from '@/components/annual-reports/deadline-managem
 import { AnnualReportDocument } from '@/components/annual-reports/annual-report-document';
 import { AnnualReportEntryForm } from '@/components/annual-reports/annual-report-entry-form';
 import { DiscussionCenter } from '@/components/discussions/discussion-center';
-import { UserManagement } from '@/components/users/user-management';
-import { StatisticsOverview } from '@/components/statistics/statistics-overview';
+import { index as establishmentsPage } from '@/routes/admin/etablissements';
+import { index as userManagementPage } from '@/routes/admin/users';
 import { dashboard } from '@/routes';
+import { page as annualReportsPage } from '@/routes/annual-reports';
+import { index as accessRecoveryPage } from '@/routes/superadmin/access-recovery';
 import type { User } from '@/types/auth';
 
 type AnnualReportStatus =
@@ -83,6 +93,36 @@ type AnnualReport = AnnualReportSummary & {
 };
 
 type ApiEnvelope<T> = { data: T };
+
+type DashboardSummary = {
+    etablissements: {
+        total: number;
+        actifs: number;
+        inactifs: number;
+    };
+    rapports_annuels: {
+        total: number;
+        par_type: Record<AnnualReportType, number>;
+    };
+    utilisateurs?: {
+        total: number;
+        actifs: number;
+        inactifs: number;
+    };
+    recuperations?: {
+        comptes: number;
+        double_authentification: number;
+        total: number;
+    };
+};
+
+type DashboardMetric = {
+    title: string;
+    value: number;
+    description: string;
+    href: string;
+    icon: LucideIcon;
+};
 
 type Paginated<T> = {
     data: T[];
@@ -191,13 +231,59 @@ const profileContent: Record<
     },
 };
 
+function profileForUser(user: User): DashboardProfile {
+    if (user.role === 'admin') {
+        return isDseReviewer(user) ? 'dse' : 'dgss';
+    }
+
+    if (user.role === 'agent') {
+        return user.organizational_function === 'directeur_ecole'
+            ? 'primaire'
+            : 'secondaire';
+    }
+
+    return user.role;
+}
+
+function DashboardMetricCard({ metric }: { metric: DashboardMetric }) {
+    const Icon = metric.icon;
+
+    return (
+        <Link
+            href={metric.href}
+            className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+        >
+            <Card className="h-full transition-colors hover:border-primary/50">
+                <CardHeader className="flex-row items-start justify-between gap-4">
+                    <div className="flex flex-col gap-1.5">
+                        <CardTitle>{metric.title}</CardTitle>
+                        <CardDescription>{metric.description}</CardDescription>
+                    </div>
+                    <span className="rounded-lg bg-muted p-2 text-muted-foreground">
+                        <Icon aria-hidden="true" className="size-5" />
+                    </span>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-3xl font-semibold tracking-tight">
+                        {metric.value.toLocaleString('fr-FR')}
+                    </p>
+                </CardContent>
+            </Card>
+        </Link>
+    );
+}
+
 export default function ProfileDashboard({
     profile,
+    view = 'dashboard',
 }: {
-    profile: DashboardProfile;
+    profile?: DashboardProfile;
+    view?: 'dashboard' | 'annual-reports';
 }) {
     const { auth } = usePage().props;
     const user = auth.user;
+    const activeProfile = profile ?? profileForUser(user);
+    const isAnnualReportsPage = view === 'annual-reports';
     const canViewReports =
         user.role === 'agent' ||
         user.role === 'superadmin' ||
@@ -210,6 +296,7 @@ export default function ProfileDashboard({
     const [listError, setListError] = useState('');
     const [detailError, setDetailError] = useState('');
     const [actionMessage, setActionMessage] = useState('');
+    const [summaryError, setSummaryError] = useState('');
     const [selectedReport, setSelectedReport] = useState<AnnualReport | null>(
         null,
     );
@@ -220,6 +307,10 @@ export default function ProfileDashboard({
     const reportList = useHttp<
         Record<string, string>,
         Paginated<AnnualReportSummary>
+    >({});
+    const summaryRequest = useHttp<
+        Record<string, never>,
+        ApiEnvelope<DashboardSummary>
     >({});
     const reportDetail = useHttp<
         Record<string, never>,
@@ -289,10 +380,28 @@ export default function ProfileDashboard({
     );
 
     useEffect(() => {
-        if (canViewReports) {
+        if (canViewReports && isAnnualReportsPage) {
             void loadReports(emptyFilters);
         }
-    }, [canViewReports, loadReports]);
+    }, [canViewReports, isAnnualReportsPage, loadReports]);
+
+    useEffect(() => {
+        if (!canViewReports || isAnnualReportsPage) {
+            return;
+        }
+
+        setSummaryError('');
+        void summaryRequest.get(dashboardSummaryIndex.url(), {
+            onHttpException: () =>
+                setSummaryError(
+                    'Les indicateurs du tableau de bord ne peuvent pas être chargés.',
+                ),
+            onNetworkError: () =>
+                setSummaryError(
+                    'Connexion impossible. Vérifie le serveur puis réessaie.',
+                ),
+        });
+    }, [canViewReports, isAnnualReportsPage, summaryRequest.get]);
 
     function applyFilters(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -370,6 +479,84 @@ export default function ProfileDashboard({
     }
 
     const page = reportList.response;
+    const summary = summaryRequest.response?.data;
+    const dashboardMetrics: DashboardMetric[] = summary
+        ? [
+              {
+                  title:
+                      user.role === 'agent'
+                          ? 'Établissements assignés'
+                          : 'Établissements',
+                  value: summary.etablissements.total,
+                  description:
+                      user.role === 'agent'
+                          ? 'Établissements de votre périmètre de suivi'
+                          : `${summary.etablissements.actifs} actifs · ${summary.etablissements.inactifs} inactifs`,
+                  href:
+                      user.role === 'agent'
+                          ? annualReportsPage.url()
+                          : establishmentsPage.url(),
+                  icon: School,
+              },
+              {
+                  title: 'Rapports annuels',
+                  value: summary.rapports_annuels.total,
+                  description: 'Tous les rapports accessibles à votre profil',
+                  href: annualReportsPage.url(),
+                  icon: FileText,
+              },
+              {
+                  title: 'Rapports de rentrée',
+                  value: summary.rapports_annuels.par_type.rentree,
+                  description: 'Rapports de rentrée accessibles',
+                  href: annualReportsPage.url(),
+                  icon: FileText,
+              },
+              {
+                  title: 'Rapports de sortie',
+                  value: summary.rapports_annuels.par_type.sortie,
+                  description: 'Rapports de sortie accessibles',
+                  href: annualReportsPage.url(),
+                  icon: FileText,
+              },
+              ...(summary.utilisateurs
+                  ? [
+                        {
+                            title: 'Comptes utilisateurs',
+                            value: summary.utilisateurs.total,
+                            description: 'Total des comptes gérés',
+                            href: userManagementPage.url(),
+                            icon: Users,
+                        },
+                        {
+                            title: 'Comptes actifs',
+                            value: summary.utilisateurs.actifs,
+                            description: 'Comptes pouvant accéder au système',
+                            href: userManagementPage.url(),
+                            icon: UserCheck,
+                        },
+                        {
+                            title: 'Comptes inactifs ou désactivés',
+                            value: summary.utilisateurs.inactifs,
+                            description: 'Comptes dont l’accès est désactivé',
+                            href: userManagementPage.url(),
+                            icon: UserX,
+                        },
+                    ]
+                  : []),
+              ...(summary.recuperations
+                  ? [
+                        {
+                            title: 'Récupérations en attente',
+                            value: summary.recuperations.total,
+                            description: `${summary.recuperations.comptes} compte(s) · ${summary.recuperations.double_authentification} réinitialisation(s) 2FA`,
+                            href: accessRecoveryPage.url(),
+                            icon: ShieldAlert,
+                        },
+                    ]
+                  : []),
+          ]
+        : [];
     const canReviewDse = isDseReviewer(user);
     const canSubmitSelected =
         user.role === 'agent' &&
@@ -385,21 +572,33 @@ export default function ProfileDashboard({
 
     return (
         <>
-            <Head title={profileContent[profile].title} />
+            <Head
+                title={
+                    isAnnualReportsPage
+                        ? 'Rapports annuels'
+                        : profileContent[activeProfile].title
+                }
+            />
             <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <header className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex flex-col gap-2">
-                        <p className="text-sm text-muted-foreground">
-                            Bienvenue, {user.name}
-                        </p>
+                        {!isAnnualReportsPage && (
+                            <p className="text-sm text-muted-foreground">
+                                Bienvenue, {user.name}
+                            </p>
+                        )}
                         <h1 className="text-2xl font-semibold tracking-tight">
-                            {profileContent[profile].title}
+                            {isAnnualReportsPage
+                                ? 'Rapports annuels'
+                                : profileContent[activeProfile].title}
                         </h1>
                         <p className="max-w-3xl text-sm text-muted-foreground">
-                            {profileContent[profile].description}
+                            {isAnnualReportsPage
+                                ? 'Consulte les rapports accessibles à ton profil et suis leur avancement.'
+                                : profileContent[activeProfile].description}
                         </p>
                     </div>
-                    {canViewReports && (
+                    {isAnnualReportsPage && canViewReports && (
                         <Button
                             type="button"
                             variant="outline"
@@ -411,7 +610,44 @@ export default function ProfileDashboard({
                     )}
                 </header>
 
-                {canViewReports ? (
+                {!isAnnualReportsPage && canViewReports && (
+                    <section
+                        aria-label="Indicateurs du tableau de bord"
+                        className="flex flex-col gap-4"
+                    >
+                        <h2 className="text-lg font-semibold tracking-tight">
+                            Vue d’ensemble
+                        </h2>
+                        {summaryError && (
+                            <p
+                                role="alert"
+                                className="text-sm text-destructive"
+                            >
+                                {summaryError}
+                            </p>
+                        )}
+                        {summaryRequest.processing && !summary && (
+                            <p
+                                role="status"
+                                className="text-sm text-muted-foreground"
+                            >
+                                Chargement des indicateurs…
+                            </p>
+                        )}
+                        {summary && (
+                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                                {dashboardMetrics.map((metric) => (
+                                    <DashboardMetricCard
+                                        key={metric.title}
+                                        metric={metric}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </section>
+                )}
+
+                {isAnnualReportsPage && canViewReports && (
                     <>
                         {(isCreatingReport || isEditingReport) && (
                             <AnnualReportEntryForm
@@ -1048,7 +1284,8 @@ export default function ProfileDashboard({
                             </Card>
                         )}
                     </>
-                ) : (
+                )}
+                {!isAnnualReportsPage && !canViewReports && (
                     <Card>
                         <CardHeader>
                             <CardTitle>Bienvenue dans SGSIS</CardTitle>
@@ -1059,22 +1296,19 @@ export default function ProfileDashboard({
                         </CardHeader>
                     </Card>
                 )}
-                {(user.role === 'admin' || user.role === 'agent') && (
-                    <DiscussionCenter />
-                )}
-                {['superadmin', 'admin', 'agent'].includes(user.role) && (
-                    <DeadlineManagement
-                        canManage={
-                            user.role === 'superadmin' || user.role === 'admin'
-                        }
-                    />
-                )}
-                {(user.role === 'superadmin' || user.role === 'admin') && (
-                    <>
-                        <StatisticsOverview />
-                        <UserManagement role={user.role} />
-                    </>
-                )}
+                {!isAnnualReportsPage &&
+                    (user.role === 'admin' || user.role === 'agent') && (
+                        <DiscussionCenter />
+                    )}
+                {isAnnualReportsPage &&
+                    ['superadmin', 'admin', 'agent'].includes(user.role) && (
+                        <DeadlineManagement
+                            canManage={
+                                user.role === 'superadmin' ||
+                                user.role === 'admin'
+                            }
+                        />
+                    )}
             </main>
         </>
     );
