@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Auth\EmailTwoFactorChallengeController;
 use App\Models\AnnualReport;
+use App\Models\Etablissement;
+use App\Models\FinalReport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -57,6 +59,18 @@ Route::middleware(['auth', 'active', 'verified', 'auth.session'])->group(functio
     Route::inertia('rapports-annuels', 'annual-reports/index')
         ->middleware('can:viewAny,'.AnnualReport::class)
         ->name('annual-reports.page');
+
+    Route::inertia('rapport-final', 'final-report/index')
+        ->middleware('can:viewAny,'.FinalReport::class)
+        ->name('final-report.page');
+
+    Route::inertia('cartographie', 'cartographie/index')
+        ->middleware('can:viewMap,'.Etablissement::class)
+        ->name('cartographie.index');
+
+    Route::inertia('discussions', 'discussions/index')
+        ->middleware('role:admin,agent')
+        ->name('discussions.index');
 
     Route::inertia('superadmin/access-recovery', 'superadmin/access-recovery/index')
         ->middleware('role:superadmin')

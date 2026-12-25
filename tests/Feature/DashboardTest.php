@@ -91,6 +91,29 @@ class DashboardTest extends TestCase
             );
     }
 
+    public function test_all_profiles_can_open_the_cartography_page(): void
+    {
+        $profiles = [
+            [UserRole::Superadmin, null],
+            [UserRole::Admin, UserFunction::DirecteurDse],
+            [UserRole::Admin, UserFunction::DirecteurDgss],
+            [UserRole::Agent, UserFunction::Proviseur],
+            [UserRole::Agent, UserFunction::DirecteurEcole],
+            [UserRole::Usager, null],
+        ];
+
+        foreach ($profiles as [$role, $organizationalFunction]) {
+            $user = $this->createDashboardUser($role, $organizationalFunction);
+
+            $this->actingAs($user)
+                ->get(route('cartographie.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('cartographie/index'),
+                );
+        }
+    }
+
     public function test_admin_cannot_open_the_access_recovery_page(): void
     {
         $admin = $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse);
@@ -125,6 +148,71 @@ class DashboardTest extends TestCase
         $this->actingAs($usager)
             ->get(route('annual-reports.page'))
             ->assertForbidden();
+    }
+
+    public function test_dse_dgss_and_superadmin_can_open_the_final_report_page(): void
+    {
+        $users = [
+            $this->createDashboardUser(UserRole::Superadmin),
+            $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse),
+            $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDgss),
+        ];
+
+        foreach ($users as $user) {
+            $this->actingAs($user)
+                ->get(route('final-report.page'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('final-report/index'),
+                );
+        }
+    }
+
+    public function test_agents_and_usagers_cannot_open_the_final_report_page(): void
+    {
+        $users = [
+            $this->createDashboardUser(UserRole::Agent, UserFunction::Proviseur),
+            $this->createDashboardUser(UserRole::Agent, UserFunction::DirecteurEcole),
+            $this->createDashboardUser(UserRole::Usager),
+        ];
+
+        foreach ($users as $user) {
+            $this->actingAs($user)
+                ->get(route('final-report.page'))
+                ->assertForbidden();
+        }
+    }
+
+    public function test_admin_and_agent_can_open_the_discussions_page(): void
+    {
+        $users = [
+            $this->createDashboardUser(UserRole::Admin, UserFunction::DirecteurDse),
+            $this->createDashboardUser(UserRole::Agent, UserFunction::Proviseur),
+            $this->createDashboardUser(UserRole::Agent, UserFunction::DirecteurEcole),
+        ];
+
+        foreach ($users as $user) {
+            $this->actingAs($user)
+                ->get(route('discussions.index'))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('discussions/index'),
+                );
+        }
+    }
+
+    public function test_superadmin_and_usager_cannot_open_the_discussions_page(): void
+    {
+        $users = [
+            $this->createDashboardUser(UserRole::Superadmin),
+            $this->createDashboardUser(UserRole::Usager),
+        ];
+
+        foreach ($users as $user) {
+            $this->actingAs($user)
+                ->get(route('discussions.index'))
+                ->assertForbidden();
+        }
     }
 
     public function test_users_cannot_open_another_role_or_function_dashboard(): void

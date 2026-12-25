@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\EtablissementAgentController;
 use App\Http\Controllers\Api\EtablissementController;
 use App\Http\Controllers\Api\EtablissementEventController;
 use App\Http\Controllers\Api\EtablissementImportController;
+use App\Http\Controllers\Api\FinalReportController;
 use App\Http\Controllers\Api\StatisticsController;
 use App\Http\Controllers\Api\TwoFactorRecoveryController;
 use App\Http\Controllers\Api\UserController;
@@ -158,5 +159,35 @@ Route::middleware('auth:sanctum')->group(function () {
             '/annual-reports/{annualReport}/dgss-review',
             [AnnualReportController::class, 'reviewByDgss'],
         )->name('annual-reports.dgss-review');
+
+        Route::get(
+            '/final-reports/current',
+            [FinalReportController::class, 'current'],
+        )->name('final-reports.current');
+
+        Route::post(
+            '/final-reports',
+            [FinalReportController::class, 'store'],
+        )->name('final-reports.store');
+
+        Route::get(
+            '/final-reports/{finalReport}',
+            [FinalReportController::class, 'show'],
+        )->name('final-reports.show');
+
+        Route::put(
+            '/final-reports/{finalReport}',
+            [FinalReportController::class, 'update'],
+        )->name('final-reports.update');
+
+        Route::post(
+            '/final-reports/{finalReport}/submit',
+            [FinalReportController::class, 'submit'],
+        )->name('final-reports.submit');
+
+        Route::post(
+            '/final-reports/{finalReport}/dgss-review',
+            [FinalReportController::class, 'reviewByDgss'],
+        )->name('final-reports.dgss-review');
     });
 });

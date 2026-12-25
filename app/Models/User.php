@@ -92,6 +92,26 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Final reports created by this user.
+     *
+     * @return HasMany<FinalReport, $this>
+     */
+    public function finalReports(): HasMany
+    {
+        return $this->hasMany(FinalReport::class, 'created_by');
+    }
+
+    /**
+     * Final report events performed by this user.
+     *
+     * @return HasMany<FinalReportEvent, $this>
+     */
+    public function finalReportEvents(): HasMany
+    {
+        return $this->hasMany(FinalReportEvent::class, 'actor_id');
+    }
+
+    /**
      * Access changes made to this account.
      *
      * @return HasMany<UserAccessEvent, $this>

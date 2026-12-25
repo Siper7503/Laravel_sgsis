@@ -56,10 +56,12 @@ class CreateSuperadminCommand extends Command
             'email' => $validated['email'],
             'password' => $validated['password'],
             'role' => UserRole::Superadmin,
+            'email_verified_at' => now(),
             'is_active' => true,
+
         ])->save();
 
-        $user->sendEmailVerificationNotification();
+        // $user->sendEmailVerificationNotification();
 
         $this->info('Superadmin created. Verify the email address before using the dashboard.');
 

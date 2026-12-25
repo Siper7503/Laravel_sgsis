@@ -38,7 +38,6 @@ import { Label } from '@/components/ui/label';
 import { DeadlineManagement } from '@/components/annual-reports/deadline-management';
 import { AnnualReportDocument } from '@/components/annual-reports/annual-report-document';
 import { AnnualReportEntryForm } from '@/components/annual-reports/annual-report-entry-form';
-import { DiscussionCenter } from '@/components/discussions/discussion-center';
 import { index as establishmentsPage } from '@/routes/admin/etablissements';
 import { index as userManagementPage } from '@/routes/admin/users';
 import { dashboard } from '@/routes';
@@ -1296,10 +1295,6 @@ export default function ProfileDashboard({
                         </CardHeader>
                     </Card>
                 )}
-                {!isAnnualReportsPage &&
-                    (user.role === 'admin' || user.role === 'agent') && (
-                        <DiscussionCenter />
-                    )}
                 {isAnnualReportsPage &&
                     ['superadmin', 'admin', 'agent'].includes(user.role) && (
                         <DeadlineManagement
